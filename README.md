@@ -1,4 +1,4 @@
-# Function continuation forecasting from past functional covariates with application to sensor data
+# Function continuation forecasting from past covariates with application to sensor data
 Selman Sezgin, Julien Jacques, Kahina Mokrani, Sylvain Allio
 2026-12-01
 
