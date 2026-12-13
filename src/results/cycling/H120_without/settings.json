@@ -1,0 +1,166 @@
+{
+ "H": 120,
+ "scenario": "without",
+ "started": "2026-12-10 14:32:59",
+ "saved": "2026-12-10 15:45:43",
+ "duration_s": 4369,
+ "n_curves": 216,
+ "n_predictors": 1,
+ "T": 240,
+ "seed": 0,
+ "n_splits": 10,
+ "fractions": [
+  0.7,
+  0.15,
+  0.15
+ ],
+ "n_trials": 100,
+ "models": [
+  "Persistence",
+  "Mean curve",
+  "FoF",
+  "Goldberg",
+  "Ridge",
+  "XGBoost",
+  "MLP"
+ ],
+ "data": {
+  "path": "/home/selmansezgin/dev/function-forecasting/src/data/cycling.Rdata",
+  "target": "WATTS",
+  "start": 1200,
+  "T": 240,
+  "bounds": {
+   "WATTS": [
+    0,
+    2000
+   ],
+   "HR": [
+    30,
+    220
+   ],
+   "KPH": [
+    0,
+    100
+   ],
+   "SLOPE": [
+    -25,
+    25
+   ],
+   "CAD": [
+    0,
+    200
+   ]
+  },
+  "H": 120,
+  "covariates": []
+ },
+ "grids": {
+  "Persistence": {},
+  "Mean curve": {},
+  "FoF": {
+   "K": [
+    5,
+    10,
+    15
+   ],
+   "q": [
+    15,
+    30,
+    60
+   ],
+   "h": [
+    40,
+    80,
+    120
+   ],
+   "lam": [
+    10.0,
+    100.0,
+    1000.0,
+    10000.0,
+    100000.0,
+    1000000.0,
+    10000000.0
+   ]
+  },
+  "Goldberg": {
+   "N": [
+    10,
+    20,
+    40
+   ],
+   "p": [
+    1,
+    2,
+    4,
+    8
+   ],
+   "sigma2": [
+    0.01,
+    0.1,
+    1,
+    10.0,
+    100.0
+   ]
+  },
+  "Ridge": {
+   "alpha": [
+    100.0,
+    1000.0,
+    10000.0,
+    100000.0,
+    1000000.0,
+    10000000.0
+   ]
+  },
+  "XGBoost": {
+   "n_estimators": [
+    50,
+    100,
+    200
+   ],
+   "max_depth": [
+    1,
+    2,
+    3
+   ],
+   "learning_rate": [
+    0.01,
+    0.03
+   ]
+  },
+  "MLP": {
+   "width": [
+    32,
+    128
+   ],
+   "depth": [
+    1,
+    2
+   ],
+   "alpha": [
+    0.01,
+    1,
+    100.0
+   ],
+   "learning_rate": [
+    0.001,
+    0.01
+   ]
+  }
+ },
+ "machine": {
+  "platform": "Linux-6.18.40.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "cpu_count": 12,
+  "python": "3.12.2",
+  "packages": {
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.1",
+   "scikit-learn": "1.9.1",
+   "xgboost": "3.4.1",
+   "rdata": "1.1.0"
+  }
+ }
+}

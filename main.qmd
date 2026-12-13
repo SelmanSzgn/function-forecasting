@@ -1,208 +1,742 @@
-# Introduction
-
-## About this document
-
-This document, accompanied by the [customized GitHub repository](https://github.com/computorg/template-computo-python/), provides a template for writing contributions to **Computo** [@computo].
-
-::: {.callout-tip}
-## Note
-This document provides only the key formatting principles. For a detailed, step-by-step guide on preparing your article and submitting it to Computo, please consult the [guidelines for authors](https://computo-journal.org/site/guidelines-authors.html).
-:::
-
-## Quarto
-
-[Quarto](https://quarto.org/) is a versatile formatting system for authoring documents integrating markdown, LaTeX and code blocks interpreted either via Jupyter or Knitr (thus supporting Python, R and Julia). It relies on the [Pandoc](https://pandoc.org/MANUAL.html) document converter.
-
-## Requirements
-
-You need [quarto](https://quarto.org/) installed on your system and the [Computo extension](https://github.com/computorg/computo-quarto-extension) to prepare your document. For the latter, once quarto is installed, run the following to install the extension in the current directory (it creates a `_extension` directory which is ignored by git thanks to `.gitignore` by default):
-
-```.bash
-quarto add computorg/computo-quarto-extension
-```
-
-[`Python`](https://www.python.org/) and [`Jupyter`](https://jupyter.org/install) must be installed on your computer.
-
-# Formatting
-
-This section covers basic formatting guidelines for quarto documents.
-
-To render a document, run `quarto render`. By default, both PDF and HTML documents are generated:
-
-```.bash
-quarto render # renders both HTML and PDF
-```
-
-::: {.callout-tip}
-## Note
-
-To check the syntax of the formatting below, you can use the `</> source` button at the top right of this document.
-:::
-
-## Basic markdown formatting
-
-**Bold text** or _italic_
-
-- This is a list
-- With more elements
-- It isn't numbered.
-
-But we can also do a numbered list
-
-1. This is my first item
-2. This is my second item
-3. This is my third item
-
-## Mathematics
-
-### Mathematical formulae
-
-[LaTeX](https://www.latex-project.org/) code is natively supported[^lualatex], which makes it possible to use mathematical formulae:
-
-[^lualatex]: We use [lualatex](https://lualatex.org/) for this purpose.
-
-$$
-f(x_1, \dots, x_n; \mu, \sigma^2) =
-\frac{1}{\sigma \sqrt{2\pi}} \exp{\left(- \frac{1}{2\sigma^2}\sum_{i=1}^n(x_i - \mu)^2\right)}
-$$
-
-It is also possible to cross-reference an equation, see @eq-mylabel:
-
-$$
-\begin{aligned}
-D_{x_N} & = \frac12
-\left[\begin{array}{cc}
-x_L^\top & x_N^\top \end{array}\right] \,
-\left[\begin{array}{cc}  L_L & B \\ B^\top & L_N \end{array}\right] \,
-\left[\begin{array}{c}
-x_L \\ x_N \end{array}\right] \\
-& = \frac12 (x_L^\top L_L x_L + 2 x_N^\top B^\top x_L + x_N^\top L_N x_N),
-\end{aligned}
-$$ {#eq-mylabel}
-
-### Theorems and other amsthem-like environments
-
-Quarto includes a nice support for theorems, with predefined prefix labels for theorems, lemmas, proposition, etc. see [this page](https://quarto.org/docs/authoring/cross-references.html#theorems-and-proofs). Here is a simple example:
-
-::: {#thm-slln}
-## Strong law of large numbers
-
-The sample average converges almost surely to the expected value:
-
-$$\overline{X}_n\ \xrightarrow{\text{a.s.}}\ \mu \qquad\textrm{when}\ n \to \infty.$$
-:::
-
-See @thm-slln.
-
-## Python Code
-
-Quarto uses either Jupyter or knitr to render code chunks. This can be triggered in the yaml header. In this tutorial, we use `Jupyter` (`Python` and `Jupyter` must be installed on your computer).
-
-``` yaml
----
-title: "My Document"
-author: "Jane Doe"
-jupyter: python3
----
-```
-
-`python` code chunks may be embedded as follows:
-
-```{python python-code}
-import numpy as np
-x = np.random.normal(0, 1, 10)
-x
-```
-
-## Figures
-
-Plots can be generated as follows:
-
-```{python stem-plot}
-#| label: fig-stem-plot
-#| fig-cap: "A basic Stem plot"
+```{python}
+#| label: setup
+#| include: false
+import json
+import time
+import warnings
+from math import prod
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+from IPython.display import HTML, Markdown, display
 
-x = np.linspace(0.1, 2 * np.pi, 41)
-y = np.exp(np.sin(x))
+from src.benchmark import CYCLING, HORIZONS, MODELS, SCENARIOS, output_dir, run
+from src.data import load_sessions
 
-plt.stem(x, y)
+warnings.filterwarnings("ignore")
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
+                     "font.size": 9})
+
+LABELS = {"WATTS": "Power (W)", "SLOPE": "Slope (%)",
+          "HR": "Heart rate (bpm)", "KPH": "Speed (km/h)"}
+NAMES = [CYCLING["target"]] + SCENARIOS["with"]
+T = CYCLING["T"]
+START = CYCLING["start"]
+
+
+def fmt_int(x):
+    """Integer with a thin space as thousands separator (7 230)."""
+    return Markdown(f"{int(x):,}".replace(",", " "))
+
+
+def math(tex):
+    """Inline math built from computed values."""
+    return Markdown(f"${tex}$")
+
+
+def fmt_list(items):
+    """'a', 'a and b', 'a, b and c'."""
+    items = [str(i) for i in items]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+# ----- data
+sessions = load_sessions(CYCLING["path"], NAMES, CYCLING["bounds"])
+n_sessions, _, duration = sessions.shape
+duration_min = duration // 60
+start_min = START // 60
+```
+
+# Introduction {#sec-intro}
+
+Functional data analysis (FDA) is a branch of statistics that deals with data which are curves rather than finite-dimensional vectors [@ramsay2005]. Medecine [@yi2022classification], biology [@baladandayuthapani2008bayesian] and finance [@das2019effect] are examples of fields where FDA has been successfully applied. In this work, we consider the problem of forecasting the continuation of a function $X$ given its initial part as well as the initial part of functional covariates. More formally, we consider the $n-$sample $\left\{X_i, \mathbf{Z}_i : 1 \leq i \leq n \right\}$, where $X_i$ is in the space $L^2 \left[0, T+H \right]$ of real-valued square-integrable functions on $[0, T+H]$, and $\mathbf{Z}_i = \left(Z_{i,1},\ldots,Z_{i,p} \right)$ are functional covariates in $L^2 [0, T]$. Given a new trajectory $\{ X_{n+1}, \mathbf{Z}_{n+1} \}$ where $X_{n+1}$ is observed only up to time $T$, we would like to predict its continuation on the forecasting horizon $[T, T+H]$.  The main feature of the problem is that the covariates are themselves only known up to $T$: their future is unknown at the forecasting time and cannot be used as an input. @fig-problem illustrates this setting on the cycling data studied in @sec-application, where the power developed by a cyclist is forecast from the past of the power, of the slope of the road, of the heart rate and of the speed. 
+
+```{python}
+#| label: fig-problem
+#| fig-cap: "The forecasting problem on one cycling session. The target (power, top) and the covariates (slope, heart rate and speed, bottom, standardized over $[0,T]$ for display) are observed on $[0,T]$. The target has to be forecast on $[T,T+H]$ (shaded area, observed values dotted), whereas the future of the covariates is unknown."
+curve, H_shown = 0, 120
+x = sessions[curve, :, START : START + T + H_shown]
+past, fut = np.arange(T + 1), np.arange(T, T + H_shown)
+short = {"SLOPE": "Slope", "HR": "Heart rate", "KPH": "Speed"}
+
+fig, (ax0, ax1) = plt.subplots(
+    2, 1, figsize=(6.8, 3.0), dpi=300, sharex=True,
+    gridspec_kw={"height_ratios": [1.5, 1.0], "hspace": 0.14}
+)
+
+ax0.plot(past, x[0, : T + 1], color="k", linewidth=1.5, label="Observed past")
+ax0.plot(fut, x[0, T :], color="k", linestyle=":", linewidth=1.5, label="Future to forecast")
+ax0.set_ylabel(LABELS["WATTS"], fontsize=9)
+
+for j, ls in zip(range(1, len(NAMES)), ["-", ":", "--"]):
+    z = x[j, : T + 1]
+    ax1.plot(
+        past, (z - z.mean()) / z.std(),
+        color=f"C{j - 1}", linestyle=ls, linewidth=1.5, label=short[NAMES[j]]
+    )
+ax1.set_ylabel("Covariates\n(standardized)", fontsize=9)
+
+ax0.axvspan(T, T + H_shown, color="0.88", alpha=0.7, linewidth=0)
+
+for ax in (ax0, ax1):
+    ax.axvline(T, color="0.35", linestyle="--", linewidth=0.8)
+    ax.tick_params(labelsize=8.5)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.set_axisbelow(True)
+    ax.legend(
+        loc="upper left", bbox_to_anchor=(1.02, 1.0),
+        fontsize=8.5, frameon=False, borderaxespad=0.0
+    )
+
+fig.align_ylabels((ax0, ax1))
+fig.tight_layout()
 plt.show()
 ```
 
-It is also possible to create figures from static images:
+Without covariates, forecasting the end of a curve from its beginning has
+been studied in two settings. For independent curves, @goldberg2014
+build the best linear unbiased predictor of the continuation of a curve
+from the mean and the covariance of complete curves, and apply it to call
+center data. When the curves form an ordered sequence, typically one curve
+per day, @shang2017 forecasts the remaining part of the current
+curve from its observed part and from the previous curves. Covariates have
+been introduced by @ofner2023 for the reconstruction of partially
+observed functional data, but they are observed on the whole domain,
+including the part where the target is missing, which excludes
+forecasting. To the best of our knowledge, the setting considered here,
+with covariates observed only up to the forecast origin and a sample of
+independent trajectories, has not been addressed.
 
-:::{#fig-logo}
+In this paper, we show that this problem fits in the framework of linear function-on-function regression [@ramsay2005]. The future of the target is the functional response, and the predictors are the past of the target and the past of the covariates. We include a functional intercept, expand the intercept and the functional parameters in B-spline bases, and add a ridge penalty on the $L^2$ norm of each functional parameter. The resulting estimator is obtained in closed form. The model is deliberately standard, and since no methodological refinement is performed, the differences observed with non-functional methods can be attributed to the functional treatment of the problem itself.
 
-![](https://raw.githubusercontent.com/computorg/comm/main/design/logo_text_vertical.png){height=200}
+The contributions of the paper are the following. First, we formalize the forecasting problem and position it with respect to the literature on the reconstruction of partially observed functional data and on functional time series. Second, we detail a penalized function-on-function regression with intercept, derive its closed-form estimator, and bound its predictive risk. Third, we compare this approach on recordings of `{python} n_sessions` cycling sessions with naive benchmarks, with the functional method of @goldberg2014, and with non-functional machine learning methods, without and with covariates and for three forecast horizons. The Python code reproducing all experiments, tables and figures is publicly available in the repository of this article, and all the tables and figures of this document are produced by its code (@sec-reproduce).
 
-Computo logo (label)
+The paper is organized as follows. @sec-problem states the problem. @sec-method presents the model and its estimation. @sec-application is devoted to the application to cycling data. @sec-conclusion concludes the paper. The proofs are given in [Appendix A](#sec-proofs) and the hyperparameter grids of all methods in [Appendix B](#sec-grids).
+
+# Problem statement {#sec-problem}
+
+The past of the target $X_i$ plays the same role as the covariates. We therefore set $Z_{i,0}(s):=X_i(s)$ for $s\in[0,T]$, so that the predictors of trajectory $i$ are $Z_{i,0},\dots,Z_{i,p}$ and the response is the future of the target $X_i(t)$, $t\in[T,T+H]$.
+
+In practice, the functions are not observed continuously over time but on a discrete set of time points. We assume that the predictors are observed on a grid $0\le s_1<\dots<s_{m_1}\le T$ and the future of the target on a grid $T<t_1<\dots<t_{m_2}\le T+H$, both common to all the trajectories. The training sample thus consists of the values $Z_{i,\ell}(s_v)$ and $X_i(t_j)$, for $1 \leq i \leq n$, $0 \leq \ell \leq p$, $1 \leq v \leq m_1$ and $1 \leq j \leq m_2$.
+
+# Penalized function-on-function regression {#sec-method}
+
+## Model hypothesis
+
+We consider the linear function-on-function regression model with $p+1$ functional predictors
+$$
+X_i(t) = \alpha(t) + \sum_{\ell=0}^{p}\int_0^T Z_{i,\ell}(s)\,\beta_\ell(s,t)\,ds + \varepsilon_i(t), \qquad t\in[T,T+H],
+$$ {#eq-model}
+where $\alpha$ is a functional intercept defined on $[T,T+H]$, each $\beta_\ell$ is a functional parameter defined on $[0,T]\times[T,T+H]$, and $\varepsilon_i$ is a centered noise, independent across trajectories. The value $\beta_\ell(s,t)$ is the weight given to predictor $\ell$ at the past time $s$ when forecasting the target at the future time $t$. 
+
+## Basis expansion of the predictors
+
+Since the predictors are only observed at discrete times, their smooth functional form is first estimated. A common way to do this is to assume that the curves belong to a finite dimensional space spanned by a basis of functions. Each predictor $\ell$ is expanded in a cubic B-spline basis $\theta_{\ell,1},\dots,\theta_{\ell,h_\ell}$ on $[0,T]$:
+$$
+Z_{i,\ell}(s)=\sum_{j=1}^{h_\ell}c_{i,\ell,j}\,\theta_{\ell,j}(s).
+$$ {#eq-predictors}
+Since the curves are observed with noise, the coefficients $c_{i,\ell,1},\dots,c_{i,\ell,h_\ell}$ are estimated by least squares smoothing, i.e. they minimize $\sum_{v=1}^{m_1}\big(Z_{i,\ell}(s_v)-\sum_{j}c_{i,\ell,j}\,\theta_{\ell,j}(s_v)\big)^2$.
+
+## Basis expansion of the functional parameters {#sec-basis}
+
+The model functions to be optimized are defined in an infinite-dimensional space. To reduce the dimensionality of the problem, it is standard practice in FDA to expand the functional parameters onto basis functions, thereby summarizing them into a low-dimensional vector of coefficients. This yields a vector representation of the model and reduces the task to a finite-dimensional optimization problem that is computationally tractable. Let $\left\{\psi_1,\dots,\psi_K \right\}$ be a cubic B-spline basis on $[T,T+H]$ and $\left\{B_1,\dots,B_q \right\}$ a cubic B-spline basis on $[0,T]$, the same for all the predictors. The intercept and the functional parameters are expanded as
+$$
+\alpha(t)=\sum_{k=1}^{K}a_k\,\psi_k(t),\qquad
+\beta_\ell(s,t)=\sum_{k=1}^{K}\sum_{r=1}^{q}\gamma_{\ell,r,k}\,B_r(s)\,\psi_k(t),
+$$ {#eq-expansions}
+where the scalars $a_k$ and $\gamma_{\ell,r,k}$ are the parameters to be estimated. The sizes $K$ and $q$ control the smoothness of the functional parameters in future and past time, respectively.
+
+Let $\mathbf{J}_\ell$ be the $h_\ell\times q$ matrix of the inner products between the two bases on $[0,T]$, $[\mathbf{J}_\ell]_{j,r}=\int_0^T\theta_{\ell,j}(s)B_r(s)\,ds$. Plugging ([-@eq-predictors]) and ([-@eq-expansions]) into the integral of ([-@eq-model]) and exchanging the finite sums with the integral leads to
+$$
+\int_0^T Z_{i,\ell}(s)\,\beta_\ell(s,t)\,ds
+=\sum_{k=1}^{K}\sum_{r=1}^{q}\sum_{j=1}^{h_\ell}c_{i,\ell,j}\,\gamma_{\ell,r,k}\,[\mathbf{J}_\ell]_{j,r}\,\psi_k(t)
+=\sum_{k=1}^{K}\Big(\sum_{r=1}^{q}u_{i,\ell,r}\,\gamma_{\ell,r,k}\Big)\psi_k(t),
+$$
+where
+$$
+u_{i,\ell,r}=\sum_{j=1}^{h_\ell}c_{i,\ell,j}\,[\mathbf{J}_\ell]_{j,r},\qquad r=1,\dots,q.
+$$ {#eq-features}
+Adding the intercept and summing over $\ell$, the forecast becomes
+$$
+X_i(t)=\sum_{k=1}^{K}\left(a_k+\sum_{\ell=0}^{p}\sum_{r=1}^{q}u_{i,\ell,r}\,\gamma_{\ell,r,k}\right)\psi_k(t) + \varepsilon_i(t).
+$$ {#eq-forecast-sum}
+The forecast is thus a linear combination of the functions $\psi_k$, whose $k$th coefficient is a linear function of the scalars $u_{i,\ell,r}$, which summarize the past of trajectory $i$. Let $Q=1+(p+1)q$, and define for trajectory $i$ and for each $k$ the vectors of $\mathbb{R}^Q$
+$$
+\begin{aligned}
+\mathbf{u}_i&=\big(1,\ u_{i,0,1},\dots,u_{i,0,q},\ \dots,\ u_{i,p,1},\dots,u_{i,p,q}\big)^{\top},\\
+\mathbf{b}_k&=\big(a_k,\ \gamma_{0,1,k},\dots,\gamma_{0,q,k},\ \dots,\ \gamma_{p,1,k},\dots,\gamma_{p,q,k}\big)^{\top}.
+\end{aligned}
+$$
+The term in parentheses in ([-@eq-forecast-sum]) is equal to $\mathbf{u}_i^{\top}\mathbf{b}_k$, hence $X_i(t)=\sum_{k=1}^{K} \left(\mathbf{u}_i^{\top}\mathbf{b}_k \right)\,\psi_k(t) + \varepsilon_i(t)$.
+
+All the parameters are gathered in $\mathbf{b}=(\mathbf{b}_1^{\top},\dots,\mathbf{b}_K^{\top})^{\top}\in\mathbb{R}^{KQ}$, and let $\mathbf{x}_i(t)=\big(\psi_1(t)\,\mathbf{u}_i^{\top},\ \dots,\ \psi_K(t)\,\mathbf{u}_i^{\top}\big)^{\top}\in\mathbb{R}^{KQ}$. Then the model is linear with respect to the parameters $\mathbf{b}$ with
+$$
+X_i(t)=\mathbf{x}_i(t)^\top \mathbf{b}+\varepsilon_i(t).
+$$
+
+Let $\mathbf{y}_i=(X_i(t_1),\dots,X_i(t_{m_2}))^{\top}$ be the observed future of trajectory $i$ and $\mathbf{A}_i\in\mathbb{R}^{m_2\times KQ}$ the matrix whose $j$th row is $\mathbf{x}_i(t_j)^{\top}$. Stacking the $n$ trajectories in $\mathbf{y}=(\mathbf{y}_1^{\top},\dots,\mathbf{y}_n^{\top})^{\top}\in\mathbb{R}^{nm_2}$ and $\mathbf{A}=(\mathbf{A}_1^{\top},\dots,\mathbf{A}_n^{\top})^{\top}\in\mathbb{R}^{nm_2\times KQ}$, the forecasts on the grid are given by $\mathbf{A}\mathbf{b}$, and the empirical squared error is
+$$
+\mathcal{L}_{\text{err}}(\mathbf{b}) := \sum_{i=1}^{n}\sum_{j=1}^{m_2}\left(X_i(t_j)- \mathbf{x}_i(t_j)^\top \mathbf{b} \right)^2=\|\mathbf{y}-\mathbf{A}\mathbf{b}\|^2.
+$$ {#eq-loss}
+
+## Ridge penalty
+
+The coefficient functions are penalized through their squared $L^2$ norms
+$\|\beta_\ell\|^2=\int_0^T\!\int_T^{T+H}\beta_\ell(s,t)^2\,dt\,ds$, whereas the intercept is not penalized. Let $\mathbf{G}$ and
+$\mathbf{G}_\psi$ be the matrices of the inner products between the basis
+functions, $[\mathbf{G}]_{r,r'}=\int_0^T B_r(s)B_{r'}(s)\,ds$ and
+$[\mathbf{G}_\psi]_{k,k'}=\int_T^{T+H}\psi_k(t)\psi_{k'}(t)\,dt$, and let
+$\boldsymbol{\gamma}_{\ell,k}=(\gamma_{\ell,1,k},\dots,\gamma_{\ell,q,k})^{\top}$ be the
+coefficients of $\beta_\ell$ attached to $\psi_k$. Expanding the square of
+the double sum ([-@eq-expansions]) gives
+
+$$
+\beta_\ell(s,t)^2=\sum_{k=1}^{K}\sum_{k'=1}^{K}\sum_{r=1}^{q}
+\sum_{r'=1}^{q}\gamma_{\ell,r,k}\,\gamma_{\ell,r',k'}\,B_r(s)B_{r'}(s)\,
+\psi_k(t)\psi_{k'}(t).
+$$
+
+Integrating over $s\in[0,T]$ and $t\in[T,T+H]$, the integral of each term
+factorizes into an integral in $s$ and an integral in $t$, so that
+
+$$
+\begin{aligned}
+\|\beta_\ell\|^2 &= \sum_{k=1}^{K}\sum_{k'=1}^{K}\left(\int_T^{T+H}
+\psi_k \psi_{k'}\,dt \right) \sum_{r=1}^{q} \sum_{r'=1}^{q} \gamma_{\ell,r,k} 
+\left(\int_0^T B_r B_{r'}\,ds \right) \gamma_{\ell,r',k'} \\
+&= \sum_{k=1}^{K} \sum_{k'=1}^{K} [\mathbf{G}_\psi]_{k,k'}\,\boldsymbol{\gamma}_{\ell,k}^{\top}\mathbf{G}\,
+\boldsymbol{\gamma}_{\ell,k'}.
+\end{aligned}
+$$ {#eq-norm}
+
+In order to express the sum of the penalties with $\mathbf{b}$, let us define the
+block-diagonal matrix $\mathbf{D}=\operatorname{Diag}(0,\mathbf{G},\dots,\mathbf{G})$ of size
+$Q\times Q$, whose first entry corresponds to the intercept. Since $\mathbf{b}_k$
+is the concatenation of $a_k$ and of $\boldsymbol{\gamma}_{0,k},\dots,\boldsymbol{\gamma}_{p,k}$, we have
+$\mathbf{b}_k^{\top}\mathbf{D}\,\mathbf{b}_{k'}=\sum_{\ell}\boldsymbol{\gamma}_{\ell,k}^{\top}\mathbf{G}\,\boldsymbol{\gamma}_{\ell,k'}$.
+Multiplying by $[\mathbf{G}_\psi]_{k,k'}$, summing over $k$ and $k'$ and using
+([-@eq-norm]), we obtain
+
+$$
+\mathcal{L}_\text{pen}(\mathbf{b}) := \sum_{\ell=0}^{p}\|\beta_\ell\|^2
+=\sum_{k=1}^{K}\sum_{k'=1}^{K}[\mathbf{G}_\psi]_{k,k'}\,\mathbf{b}_k^{\top}\mathbf{D}\,\mathbf{b}_{k'}
+=\mathbf{b}^{\top}\mathbf{P}\,\mathbf{b},
+$$ {#eq-penalty}
+
+where $\mathbf{P}\in\mathbb{R}^{KQ\times KQ}$ is the symmetric block matrix whose block
+$(k,k')$, of size $Q\times Q$, is equal to $[\mathbf{G}_\psi]_{k,k'}\,\mathbf{D}$. In
+particular, $\mathbf{P}$ is positive semidefinite, since $\mathbf{b}^{\top}\mathbf{P}\,\mathbf{b}$ is a sum
+of squared norms. 
+
+## Estimation
+
+The parameters $\mathbf{b}$ are estimated by minimizing the penalized empirical risk
+$$
+\min_{\mathbf{b}  \in \mathbb{R}^{KQ}} \Big\{ \mathcal{L}(\mathbf{b}) := \mathcal{L}_\text{err}(\mathbf{b}) + \lambda \mathcal{L}_\text{pen} (\mathbf{b}) \Big\}
+$$
+
+where $\lambda>0$ is a penalty weight. As in ridge regression [@hoerl1970], the penalty makes the estimator well defined even when the predictors are strongly correlated. By ([-@eq-loss]) and ([-@eq-penalty]), the
+criterion is
+
+$$
+\mathcal{L}(\mathbf{b}) = \|\mathbf{y}-\mathbf{A}\mathbf{b}\|^2+\lambda\,\mathbf{b}^{\top}\mathbf{P}\,
+\mathbf{b}.
+$$ {#eq-crit}
+
+Let
+$\mathbf{S}=\mathbf{A}^{\top}\mathbf{A}+\lambda\mathbf{P}$. This symmetric
+matrix is positive definite as soon as the $m_2\times K$ matrix with
+entries $\psi_k(t_j)$ has rank $K$, which holds when $m_2\ge K$ and the
+$t_j$ are suitably spread over $[T,T+H]$ [@deboor2001].  The minimizer of ([-@eq-crit]) is then
+
+$$
+\hat{\mathbf{b}}=\mathbf{S}^{-1}\mathbf{A}^{\top}\mathbf{y}.
+$$ {#eq-estimator}
+
+Given a new trajectory observed on $[0,T]$, its vector $\mathbf{u}$ is
+obtained by ([-@eq-predictors]) and ([-@eq-features]), and its
+forecast is $\hat{X}(t) = \sum_{k=1}^{K}(\mathbf{u}^{\top}
+\hat{\mathbf{b}}_k)\,\psi_k(t)$ for $t\in(T,T+H]$, which is a smooth
+function. The hyperparameters of the method are the basis sizes $K$, $q$
+and $h_0,\dots,h_p$, and the penalty weight $\lambda$. This method will be
+referred to as FoF in the following.
+
+## Bound on the predictive risk {#sec-theory}
+
+In this section, the predictors are considered as deterministic; otherwise, the results hold conditionally on the predictors. We denote by $\mu_{\min}(\mathbf{M})$ the smallest eigenvalue of a symmetric matrix $\mathbf{M}$ and by $\operatorname{Tr}(\mathbf{M})$ its trace. The following assumptions are made.
+
+[]{#ass-model}**Assumption 1.** There exists $\mathbf{b}^*\in\mathbb{R}^{KQ}$ such that $X_i(t_j)=\mathbf{x}_i(t_j)^{\top}\mathbf{b}^*+\varepsilon_{i,j}$ for $i=1,\dots,n$ and $j=1,\dots,m_2$, where the $\varepsilon_{i,j}$ are uncorrelated random variables with zero mean and variance $\sigma^2$.
+
+[]{#ass-bounded}**Assumption 2.** There exists $M_Z>0$ such that $|Z_{i,\ell}(s)|\le M_Z$ for $i=1,\dots,n$, $\ell=0,\dots,p$ and $s\in[0,T]$.
+
+[]{#ass-cond}**Assumption 3.** There exists $c>0$ such that $\mu_{\min}(\mathbf{S})\ge c\,nm_2$.
+
+[Assumption 1](#ass-model) states that, up to a measurement noise, the future of the target is given by model ([-@eq-model]) with an intercept $\alpha^*$ and coefficient functions $\beta^*_\ell$ belonging to the spline spaces of @sec-basis, whose coefficients are gathered in $\mathbf{b}^*$. [Assumption 2](#ass-bounded) holds for most applications, in particular after the standardization of the data. Since $\mathbf{A}^{\top}\mathbf{A}=\sum_{i=1}^{n}\sum_{j=1}^{m_2}\mathbf{x}_i(t_j)\mathbf{x}_i(t_j)^{\top}$ is a sum of $nm_2$ terms, [Assumption 3](#ass-cond) states that $\mu_{\min}(\mathbf{S})$ grows
+proportionally to the number $nm_2$ of observations, which is the usual
+non-degeneracy condition of the design.
+
+The predictive risk of $\widehat{\mathbf{b}}$ is defined as the mean squared distance, over the whole forecast interval, between the forecasts obtained with the estimated and the true parameters,
+$$
+\mathcal{R}(\hat{\mathbf{b}})=\frac{1}{n}\sum_{i=1}^{n}\mathbb{E}\left[\int_T^{T+H}\left(\mathbf{x}_i(t)^{\top}\hat{\mathbf{b}}-\mathbf{x}_i(t)^{\top}\mathbf{b}^*\right)^2\,dt\right].
+$$
+
+::: {#thm-bound}
+Under Assumptions [1](#ass-model) and [2](#ass-bounded),
+$$
+\mathcal{R}(\hat{\mathbf{b}})\le H\left(1+(p+1)M_Z^2T^2\right)\left(\lambda^2\left\|\mathbf{S}^{-1}\mathbf{P}\mathbf{b}^*\right\|^2+\frac{\sigma^2KQ}{\mu_{\min}(\mathbf{S})}\right).
+$$
 :::
 
-
-## Tables
-
-Tables (with label: `@tbl-mylabel` renders @tbl-mylabel) can be generated with markdown as follows
-
-| Tables   |      Are      |  Cool |
-|----------|:-------------:|------:|
-| col 1 is |  left-aligned | $1600 |
-| col 2 is |    centered   |   $12 |
-| col 3 is | right-aligned |    $1 |
-: my table caption {#tbl-mylabel}
-
-## Handling references {#sec-references}
-
-### Bibliographic references
-
-References are displayed as footnotes using
-[BibTeX](http://www.bibtex.org/), e.g. `[@computo]` will be displayed
-as [@computo], where `computo` is the bibtex key for this specific
-entry. The bibliographic information is automatically retrieved from
-the `.bib` file specified in the header of this document (here:
-`references.bib`).
-
-### Other cross-references
-
-As already (partially) seen, Quarto includes a mechanism similar to the
-bibliographic references for sections, equations, theorems, figures,
-lists, etc. Have a look at [this
-page](https://quarto.org/docs/authoring/cross-references.html).
-
-## Advanced formatting
-
-Advanced formatting features are possible and documented (including interactive plots, pseudo-code, (Tikz) diagrams, Lua filters, mixing R + Python in the same document), but are beyond the scope of this simple introduction. We point to several entries in this direction.
-
-::: {.callout-warning}
-## More information
-
-- [The Quarto web site](https://quarto.org) for comprehensive documentation, including:
-  + [Tutorial](https://quarto.org/docs/get-started/)
-  + [User guide](https://quarto.org/docs/guide/)
-  + [Options reference](https://quarto.org/docs/reference/)
-
-- [The template distributed with the Computo Quarto extension](https://computo.sfds.asso.fr/computo-quarto-extension/), which uses such advanced features.
-
-- [Our mock version of the t-SNE paper](https://computo.sfds.asso.fr/published-paper-tsne/), a full and advanced example using Python and the Jupyter kernel.
-
-- [The previously published papers in Computo](https://computo.sfds.asso.fr/publications/) can be used as references.
-
+::: {#cor-rate}
+Under Assumptions [1](#ass-model) to [3](#ass-cond),
+$$
+\mathcal{R}(\hat{\mathbf{b}})\le H\left(1+(p+1)M_Z^2T^2\right)\left(\frac{\lambda^2\|\mathbf{P}\mathbf{b}^*\|^2}{c^2n^2m_2^2}+\frac{\sigma^2KQ}{c\,nm_2}\right)=O\left(\frac{1}{nm_2}\right).
+$$
 :::
 
-# Use of generative AI {.unnumbered}
+Recall that $\mathbf{S} = \mathbf{A}^\top \mathbf{A} + \lambda \mathbf{P}$. The bound of @thm-bound is the sum of a bias term, due to the penalty,
+and a variance term, proportional to $\sigma^2$ and to the number
+$KQ=K(1+(p+1)q)$ of parameters. As in ridge regression, $\lambda$
+balances the two: the bias vanishes as $\lambda$ tends to zero, while the
+variance decreases as $\lambda$ increases. By @cor-rate, for a fixed
+$\lambda$, the variance dominates and the predictive risk decreases
+inversely to the number $nm_2$ of observed future values. Finally, neither the number $m_1$ of past observations nor the basis sizes $h_\ell$ of the predictors appear in the bound. They nevertheless matter in practice, since $m_1\ge h_\ell$ is required for the reconstruction of the predictors to be well defined.
 
-<!-- Mandatory: see https://computo-journal.org/site/about.html#generative-ai-policy
-     Keep one of the two paragraphs and adapt it. -->
 
-The authors used [tool, version] to assist with [language editing /
-formatting / code readability / ...] and to shape the content by
-[drafting part of the text / summarising the literature / suggesting
-methods / writing code for ...]. The authors checked all the content
-and take full responsibility for it.
 
-No generative AI tool was used in the preparation of this article.
+# Application to cycling data {#sec-application}
+
+```{python}
+#| label: load-results
+#| include: false
+# Results of the external step (src/run_experiments.py), one folder per
+# horizon and scenario.
+runs = [(H, sc) for H in HORIZONS for sc in SCENARIOS]
+missing = [str(output_dir(H, sc)) for H, sc in runs
+           if not (output_dir(H, sc) / "metrics.csv").exists()]
+if missing:
+    raise FileNotFoundError(
+        "Results not found, run `python -m src.run_experiments` first: "
+        + ", ".join(missing))
+
+metrics = pd.concat([pd.read_csv(output_dir(H, sc) / "metrics.csv") for H, sc in runs],
+                    ignore_index=True)
+settings = {}
+for H, sc in runs:
+    with open(output_dir(H, sc) / "settings.json") as f:
+        settings[H, sc] = json.load(f)
+
+# The protocol must be the same for all the runs.
+ref = settings[runs[0]]
+for key in ["n_curves", "seed", "n_splits", "fractions", "n_trials", "grids", "T"]:
+    assert all(s[key] == ref[key] for s in settings.values()), f"runs differ in {key}"
+
+n_splits = ref["n_splits"]
+n_trials = ref["n_trials"]
+fractions = ref["fractions"]
+grids = ref["grids"]
+n_train = int(fractions[0] * n_sessions)
+n_val = int(fractions[1] * n_sessions)
+n_test = n_sessions - n_train - n_val
+assert ref["n_curves"] == n_sessions and ref["T"] == T
+
+grid_size = {name: prod(len(v) for v in grid.values()) for name, grid in grids.items()}
+fof_grid = grids["FoF"]
+competitor_max = max(size for name, size in grid_size.items() if name != "FoF")
+
+# Number of parameters of FoF, K(1 + (p+1)q), and of Ridge, (p+1) m1 m2 + m2.
+def fof_params(p):
+    values = [K * (1 + (p + 1) * q) for K in fof_grid["K"] for q in fof_grid["q"]]
+    return min(values), max(values)
+
+def ridge_params(p):
+    values = [(p + 1) * T * H + H for H in HORIZONS]
+    return min(values), max(values)
+
+p_with = len(SCENARIOS["with"])
+fof0, ridge0 = fof_params(0), ridge_params(0)
+fof3, ridge3 = fof_params(p_with), ridge_params(p_with)
+```
+
+## Data {#sec-data}
+
+The cycling dataset, studied by @jacques2022 and @tamo2024, contains sensor recordings of `{python} n_sessions` cycling sessions of `{python} duration_min` minutes, sampled at one observation per second. Among the recorded variables, the power developed by the cyclist (in watts) is the target. Following @jacques2022, who identify the slope of the road (in percent), the heart rate (in beats per minute) and the speed (in kilometres per hour) as the variables with the greatest impact on the power, these three variables are used as covariates. @fig-data displays the four variables for 20 sessions. Only the recordings from minute `{python} start_min` onward are used. Values outside physically plausible ranges, such as a heart rate of zero due to a sensor dropout, are replaced by linear interpolation, and no other transformation is applied.
+
+::: {#fig-data}
+
+```{python}
+#| label: data-plot
+n_shown, highlighted = 20, 0
+time_min = np.arange(duration) / 60
+shown = np.random.default_rng(0).choice(n_sessions, n_shown, replace=False)
+
+fig, axes = plt.subplots(len(NAMES), 1, figsize=(7, 1.5 * len(NAMES)), sharex=True)
+for j, ax in enumerate(axes):
+    ax.plot(time_min, sessions[shown, j].T, color="0.8", linewidth=0.5)
+    ax.plot(time_min, sessions[highlighted, j], color="C0", linewidth=0.8)
+    ax.set_ylabel(LABELS[NAMES[j]])
+axes[-1].set_xlabel("Time (min)")
+fig.align_ylabels(axes)
+fig.tight_layout()
+plt.show()
+```
+
+Cycling data: power, slope, heart rate and speed over the `{python} duration_min` minutes of 20 sessions (grey), one of which is highlighted (blue). 
+:::
+
+## Experimental setup {#sec-setup}
+
+**Scenarios.** The past length is fixed to `{python} math(f'T={T}')` seconds, and three forecast horizons are considered, `{python} math('H\\in\\{' + ','.join(map(str, HORIZONS)) + '\\}')` seconds, from short to long term. Two scenarios are compared. In the scenario *without covariates*, the past of the power is the only predictor ($p=0$). In the scenario *with covariates*, the past of the slope, of the heart rate and of the speed are added (`{python} math(f'p={p_with}')`). The comparison of both scenarios quantifies the information brought by the past of the covariates.
+
+**Competing methods.** FoF is compared with the following methods, which all forecast the whole future grid at once.
+
+- *Persistence* repeats the last observed value of the target over the horizon.
+- *Mean curve* forecasts the mean future curve of the training sample, whatever the trajectory.
+- *BLUP* is the best linear unbiased predictor of @goldberg2014, in its ridge form. The complete training curves of the target are smoothed by regression splines, their mean and principal components are estimated by functional principal component analysis, and the continuation of a new curve is predicted from its observed part. This method does not use the covariates, so that its forecasts are identical in both scenarios.
+- *Ridge*, *XGBoost* and *MLP* are non-functional methods applied to the discretized curves: the past of all the predictors is concatenated into a vector of $(p+1)m_1$ values, and the $m_2$ future values are predicted jointly. Ridge is the multi-output ridge regression, with a common penalty weight $\rho$ on all its coefficients. XGBoost is the gradient boosting of regression trees, with one sequence of trees per future time. MLP is a multilayer perceptron with $m_2$ outputs.
+
+**Protocol.** The `{python} n_sessions` sessions are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`), that is `{python} n_train`, `{python} n_val` and `{python} n_test` sessions. Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. The grids of the competing methods contain at most `{python} competitor_max` configurations and are therefore evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FoF are drawn. For FoF, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to watts. The predictive performance is measured by the root mean squared error and the mean absolute error over the test sessions $\mathcal{I}$ and the future grid,
+$$
+\mathrm{RMSE}=\Big(\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big(X_i(t_j)-\widehat X_i(t_j)\big)^2\Big)^{1/2},
+$$
+
+$$
+\mathrm{MAE}=\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big|X_i(t_j)-\widehat X_i(t_j)\big|.
+$$
+The whole procedure is repeated over `{python} n_splits` random splits, which are the same for all the methods and all the scenarios.
+
+## Results {#sec-results}
+
+```{python}
+#| label: results-helpers
+#| include: false
+ORDER = ["Persistence", "Mean curve", "Goldberg", "Ridge", "XGBoost", "MLP", "FoF"]
+SC_TITLE = {"without": "Without covariates", "with": "With covariates"}
+summary = metrics.groupby(["scenario", "H", "model"])[["rmse", "mae"]].agg(["mean", "std"])
+
+
+def mean(model, H, sc, metric="rmse"):
+    return summary.loc[(sc, H, model), (metric, "mean")]
+
+
+def per_split(model, H, sc, metric="rmse"):
+    d = metrics[(metrics.model == model) & (metrics.H == H) & (metrics.scenario == sc)]
+    return d.set_index("split")[metric].sort_index()
+
+
+def n_lower(a, b, H, sc, metric="rmse", sc_b=None):
+    """Number of splits in which model a (scenario sc) has a lower error than
+    model b (scenario sc_b); the splits are paired."""
+    return int((per_split(a, H, sc, metric) < per_split(b, H, sc_b or sc, metric)).sum())
+
+
+def best(H, sc, metric):
+    """Methods with the lowest mean, rounded to one decimal (as in the table)."""
+    rounded = {m: round(mean(m, H, sc, metric), 1) for m in ORDER}
+    low = min(rounded.values())
+    return {m for m, v in rounded.items() if v == low}
+
+
+def w(x):
+    """Difference in watts, one decimal."""
+    return f"{x:.1f}"
+
+
+def w_range(values):
+    return f"{min(values):.1f} to {max(values):.1f}"
+
+
+# Gain of the best method over the mean curve, for each scenario and horizon.
+gains = [100 * (mean("Mean curve", H, sc) - min(mean(m, H, sc) for m in ORDER))
+         / mean("Mean curve", H, sc) for sc in SCENARIOS for H in HORIZONS]
+
+# Without covariates.
+sc = "without"
+gold_rmse = mean("FoF", 120, sc) - mean("Goldberg", 120, sc)
+gold_mae = mean("FoF", 120, sc, "mae") - mean("Goldberg", 120, sc, "mae")
+xgb_fof = [mean("XGBoost", H, sc) - mean("FoF", H, sc) for H in HORIZONS]
+ridge_fof = [mean("Ridge", H, sc) - mean("FoF", H, sc) for H in HORIZONS]
+fof_vs_ridge = [n_lower("FoF", "Ridge", H, sc) for H in HORIZONS]
+
+# With covariates.
+dec_fof = [mean("FoF", H, "without") - mean("FoF", H, "with") for H in HORIZONS]
+dec_ridge = [mean("Ridge", H, "without") - mean("Ridge", H, "with") for H in HORIZONS]
+dec60_fof = n_lower("FoF", "FoF", 60, "with", sc_b="without")
+dec60_ridge = n_lower("Ridge", "Ridge", 60, "with", sc_b="without")
+sc = "with"
+fof60_vs = [n_lower("FoF", m, 60, "with") for m in ["Goldberg", "Ridge", "XGBoost"]]
+```
+
+::: {#tbl-results}
+
+```{python}
+#| label: results-table
+def cell(model, H, sc, metric):
+    m, s = summary.loc[(sc, H, model), (metric, "mean")], summary.loc[(sc, H, model), (metric, "std")]
+    text = f"{m:.1f}"
+    if model in best(H, sc, metric):
+        text = f"<strong>{text}</strong>"
+    return f"<td>{text} ({s:.1f})</td>"
+
+
+n_cols = 1 + 2 * len(HORIZONS)
+html = ["<table><thead><tr><th></th>"]
+html += [f'<th colspan="2"><em>H</em> = {H}</th>' for H in HORIZONS]
+html += ["</tr><tr><th>Method</th>"] + ["<th>RMSE</th><th>MAE</th>"] * len(HORIZONS)
+html += ["</tr></thead><tbody>"]
+for sc in SCENARIOS:
+    html += [f'<tr><td colspan="{n_cols}"><em>{SC_TITLE[sc]}</em></td></tr>']
+    for model in ORDER:
+        html += [f"<tr><td>{'BLUP' if model == 'Goldberg' else model}</td>"] 
+        html += [cell(model, H, sc, metric) for H in HORIZONS for metric in ("rmse", "mae")]
+        html += ["</tr>"]
+html += ["</tbody></table>"]
+display(HTML("".join(html)))
+```
+
+Test RMSE and MAE (in watts) on the cycling data, for `{python} math(f'T={T}')` seconds. Mean (standard deviation) over `{python} n_splits` random splits. Within each scenario, the best mean of each column, rounded to one decimal, is in bold. Persistence, Mean curve and BLUP only use the target, so that their results are identical in both scenarios.
+:::
+
+@tbl-results reports the test errors of all the methods. 
+
+**Without covariates.** FoF provides the lowest RMSE for $H=30$ and $H=60$, and the lowest MAE for $H=60$. For $H=120$, BLUP provides the lowest errors, with a RMSE lower by `{python} w(gold_rmse)` watts and a MAE lower by `{python} w(gold_mae)` watts than FoF. XGBoost provides the lowest MAE for $H=30$, and a RMSE larger than that of FoF by `{python} w_range(xgb_fof)` watts depending on the horizon. The RMSE of FoF is lower than that of Ridge for all the horizons, by `{python} w_range(ridge_fof)` watts on average, and in `{python} fmt_list(fof_vs_ridge)` splits out of `{python} n_splits` for $H=30$, $60$ and $120$, respectively. FoF and Ridge are both linear in the past of the predictors and both use a ridge penalty, but FoF constrains the coefficient functions to be smooth, which strongly reduces the number of parameters: $K(1+q)$, i.e. `{python} fmt_int(fof0[0])` to `{python} fmt_int(fof0[1])` parameters for FoF on the grid of [Appendix B](#sec-grids), against $m_1m_2+m_2$, i.e. `{python} fmt_int(ridge0[0])` to `{python} fmt_int(ridge0[1])` for Ridge. 
+
+**With covariates.** Adding the past of the slope, of the heart rate and of the speed decreases the RMSE of FoF by `{python} fmt_list([w(d) for d in dec_fof])` watts for $H=30$, $60$ and $120$, respectively, and that of Ridge by `{python} fmt_list([w(d) for d in dec_ridge])` watts. For $H=60$, the decrease is observed in `{python} dec60_fof` splits out of `{python} n_splits` for FoF and in `{python} dec60_ridge` for Ridge. By contrast, the RMSE of XGBoost and MLP increases for at least two of the three horizons. These results are consistent with the number of parameters involved: with `{python} math(f'p={p_with}')` covariates, the input dimension of the non-functional methods is multiplied by `{python} p_with + 1`, and Ridge involves up to `{python} fmt_int(ridge3[1])` parameters, whereas the coefficient functions of FoF remain of low dimension, with `{python} math(f'K(1+{p_with + 1}q)')`, i.e. `{python} fmt_int(fof3[0])` to `{python} fmt_int(fof3[1])` parameters. In this scenario, FoF provides the lowest RMSE for $H=30$ and $H=60$ and the same RMSE as blup for $H=120$, BLUP providing the lowest MAE for $H=30$ and $H=120$. For $H=60$, the RMSE of FoF is lower than that of BLUP, Ridge and XGBoost in `{python} fmt_list(fof60_vs)` splits out of `{python} n_splits`, respectively. The gain brought by the covariates nevertheless remains moderate, which indicates that at these horizons their past carries little information about the future of the power beyond the past of the power itself.
+
+@fig-examples displays the forecasts of three test sessions. FoF and BLUP provide smooth forecasts by construction, whereas Ridge and XGBoost forecast each future time separately.
+
+```{python}
+#| label: examples-settings
+#| include: false
+H_ex, sc_ex, split_ex, n_curves, n_past_shown = 60, "with", 1, 4, 30
+shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost"]
+```
+
+::: {#fig-examples}
+
+```{python}
+#| label: examples-plot
+preds = np.load(output_dir(H_ex, sc_ex) / "predictions.npz")
+s, t = preds["s"][-n_past_shown:], preds["t"]
+labels = {"Goldberg": "BLUP"}
+colors = {"Goldberg": "C0", "Ridge": "C2", "XGBoost": "C1"}
+
+fig, axes = plt.subplots(2, 2, figsize=(7, 4.6), sharex=True)
+for i, ax in enumerate(axes.flat[:n_curves]):
+    past = preds[f"{split_ex}_past"][i, -n_past_shown:]
+    true = preds[f"{split_ex}_true"][i]
+    ax.plot(np.append(s, t[0]), np.append(past, true[0]), color="0.6", linewidth=0.9)
+    ax.plot(t, true, color="k", linewidth=0.9, zorder=2, label="Observed")
+    for name in shown_models:
+        style = (dict(color="C3", linewidth=2.2, zorder=4) if name == "FoF"
+                 else dict(color=colors[name], linewidth=1.0, alpha=0.75, zorder=3))
+        ax.plot(t, preds[f"{split_ex}_{name}"][i], label=labels.get(name, name), **style)
+    ax.axvline(T, color="0.6", linestyle="--", linewidth=0.8)
+for ax in axes[:, 0]:
+    ax.set_ylabel("Power (W)")
+for ax in axes[-1]:
+    ax.set_xlabel("Time (s)")
+handles, legend_labels = axes[0, 0].get_legend_handles_labels()
+fig.legend(handles, legend_labels, loc="lower center", ncol=len(legend_labels), frameon=False)
+fig.tight_layout(rect=(0, 0.06, 1, 1))
+plt.show()
+```
+
+Examples of test forecasts on the cycling data, for `{python} math(f'T={T}')` and `{python} math(f'H={H_ex}')` seconds, in the scenario `{python} SC_TITLE[sc_ex].lower()`: past (grey), observed future (black) and forecasts of several methods.
+:::
+
+## Reproducing the experiments {#sec-reproduce}
+
+```{python}
+#| label: run-info
+#| include: false
+machine = ref["machine"]
+versions = ", ".join(f"{k} {v}" for k, v in machine["packages"].items())
+
+
+def duration_text(seconds):
+    if seconds >= 3600:
+        return f"about {seconds / 3600:.0f} hours"
+    if seconds >= 60:
+        return f"about {seconds / 60:.0f} minutes"
+    return "less than a minute"
+
+
+total_text = duration_text(sum(s["duration_s"] for s in settings.values()))
+reduced_H, reduced_trials = 60, 10
+```
+
+The experiments of this section are run outside this document, since they take `{python} total_text` in total: the code is in the `src` folder of the repository of this article, together with the cycling data, and the command `python -m src.run_experiments` writes the results of each horizon and scenario to `src/results/`, from which all the tables and figures of this section are produced. The experiments were run with Python `{python} machine["python"]` and `{python} versions`.
+
+To illustrate the procedure, the code below runs it within this document on a reduced setting: one split, `{python} math(f'H={reduced_H}')` seconds, the scenario without covariates, the fastest methods and at most `{python} reduced_trials` configurations per method.
+
+```{python}
+#| label: tbl-reduced
+#| echo: true
+#| tbl-cap: "Test errors (in watts) of the reduced run, on the first split only."
+import tempfile
+
+fast = {name: MODELS[name] for name in ["Persistence", "Mean curve", "Goldberg", "Ridge", "FoF"]}
+tic = time.perf_counter()
+reduced = run(H=reduced_H, scenario="without", n_splits=1, n_trials=reduced_trials, models=fast,
+              results_dir=tempfile.mkdtemp(), verbose=False)
+reduced_time = time.perf_counter() - tic
+
+table = reduced[["model", "rmse", "mae"]].copy()
+table["params"] = [", ".join(f"{k} = {v:g}" for k, v in json.loads(p).items())
+                   for p in reduced["params"]]
+table.columns = ["Method", "RMSE", "MAE", "Selected hyperparameters"]
+display(Markdown(table.to_markdown(index=False, floatfmt=".1f")))
+```
+
+This reduced run takes `{python} duration_text(reduced_time)`. Its errors are not comparable to those of @tbl-results, which are averaged over `{python} n_splits` splits and use the full grids.
+
+# Conclusion {#sec-conclusion}
+
+We considered the problem of forecasting the continuation of a curve from
+its past and from the past of functional covariates that are not observed
+over the forecast horizon. We showed that a classical linear
+function-on-function regression, with a functional intercept and a ridge
+penalty, solves this problem in closed form, and that its predictive risk
+decreases inversely to the number of observed future values, with a
+variance term proportional to the number of parameters. On the cycling
+data, this functional regression is comparable to or more accurate than a
+functional reconstruction method and non-functional methods applied to
+the discretized curves, with small but consistent gains over the ridge
+regression. The covariates slightly improve its forecasts.
+
+Natural extensions of this functional regression include a penalty weight
+specific to each predictor, which would allow a soft selection of the
+covariates, nonlinear models, and prediction bands for instance using conformal prediction.
+
+# Appendix A: Proofs {#sec-proofs .unnumbered}
+
+::: {#lem-est}
+Under [Assumption 1](#ass-model),
+$$
+\mathbb{E}\big[\|\widehat{\mathbf{b}}-\mathbf{b}^*\|^2\big]\le\lambda^2\big\|\mathbf{S}^{-1}\mathbf{P}\mathbf{b}^*\big\|^2+\frac{\sigma^2KQ}{\mu_{\min}(\mathbf{S})}.
+$$
+:::
+
+::: {.proof}
+Let $\boldsymbol{\varepsilon}\in\mathbb{R}^{nm_2}$ be the vector of the $\varepsilon_{i,j}$, ordered as $\mathbf{y}$. By [Assumption 1](#ass-model), $\mathbf{y}=\mathbf{A}\mathbf{b}^*+\boldsymbol{\varepsilon}$, with $\mathbb{E}[\boldsymbol{\varepsilon}]=\mathbf{0}$ and $\mathbb{E}[\boldsymbol{\varepsilon}\boldsymbol{\varepsilon}^{\top}]=\sigma^2\mathbf{I}$.
+
+*Step 1.* By ([-@eq-estimator]), $\widehat{\mathbf{b}}=\mathbf{S}^{-1}\mathbf{A}^{\top}(\mathbf{A}\mathbf{b}^*+\boldsymbol{\varepsilon})$. Since $\mathbf{A}^{\top}\mathbf{A}=\mathbf{S}-\lambda\mathbf{P}$, we have $\mathbf{S}^{-1}\mathbf{A}^{\top}\mathbf{A}\mathbf{b}^*=\mathbf{b}^*-\lambda\mathbf{S}^{-1}\mathbf{P}\mathbf{b}^*$, hence
+$$
+\widehat{\mathbf{b}}-\mathbf{b}^*=-\lambda\mathbf{S}^{-1}\mathbf{P}\mathbf{b}^*+\mathbf{S}^{-1}\mathbf{A}^{\top}\boldsymbol{\varepsilon}.
+$$
+
+*Step 2.* Expanding the squared norm and using $\mathbb{E}[\boldsymbol{\varepsilon}]=\mathbf{0}$, the cross term vanishes in expectation, so that
+$$
+\mathbb{E}\big[\|\widehat{\mathbf{b}}-\mathbf{b}^*\|^2\big]=\lambda^2\|\mathbf{S}^{-1}\mathbf{P}\mathbf{b}^*\|^2+\mathbb{E}\left[ \left\| \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \right\|^2 \right].
+$$
+Then
+$$
+\begin{aligned}
+\left\| \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \right\|^2
+&= \operatorname{Tr}\!\left( \left\| \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \right\|^2 \right) \\
+&= \operatorname{Tr}\!\left( \left( \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \right) \left( \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \right)^\top \right) \\
+&= \operatorname{Tr}\!\left( \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \boldsymbol{\varepsilon}^\top \mathbf{A} \mathbf{S}^{-1} \right) \\
+&= \operatorname{Tr}\!\left( \mathbf{A} \mathbf{S}^{-1} \mathbf{S}^{-1} \mathbf{A}^\top \boldsymbol{\varepsilon} \boldsymbol{\varepsilon}^\top \right) \\
+&= \operatorname{Tr}\!\left( \mathbf{A} \mathbf{S}^{-2} \mathbf{A}^\top \boldsymbol{\varepsilon} \boldsymbol{\varepsilon}^\top \right) \\
+&= \operatorname{Tr}\!\left( \boldsymbol{\varepsilon}^\top \mathbf{A} \mathbf{S}^{-2} \mathbf{A}^\top \boldsymbol{\varepsilon} \right) \\
+&= \boldsymbol{\varepsilon}^\top \mathbf{A} \mathbf{S}^{-2} \mathbf{A}^\top \boldsymbol{\varepsilon}.
+\end{aligned}
+$$
+
+
+
+For any matrix $\mathbf{M}$ of size $nm_2\times nm_2$, $\mathbb{E}[\boldsymbol{\varepsilon}^{\top}\mathbf{M}\boldsymbol{\varepsilon}]=\sum_{a,b}M_{a,b}\,\mathbb{E}[\varepsilon_a\varepsilon_b]=\sigma^2\operatorname{Tr}(\mathbf{M})$. With $\mathbf{M}=\mathbf{A}\mathbf{S}^{-2}\mathbf{A}^{\top}$ and the invariance of the trace under cyclic permutations, the second term is equal to $\sigma^2\operatorname{Tr}(\mathbf{S}^{-1}\mathbf{A}^{\top}\mathbf{A}\mathbf{S}^{-1})$.
+
+*Step 3.* Since $\mathbf{A}^{\top}\mathbf{A}=\mathbf{S}-\lambda\mathbf{P}$, $\operatorname{Tr}(\mathbf{S}^{-1}\mathbf{A}^{\top}\mathbf{A}\mathbf{S}^{-1})=\operatorname{Tr}(\mathbf{S}^{-1})-\lambda\operatorname{Tr}(\mathbf{S}^{-1}\mathbf{P}\mathbf{S}^{-1})$. The matrix $\mathbf{S}^{-1}\mathbf{P}\mathbf{S}^{-1}$ is positive semidefinite, since $\mathbf{v}^{\top}\mathbf{S}^{-1}\mathbf{P}\mathbf{S}^{-1}\mathbf{v}=\mathbf{w}^{\top}\mathbf{P}\mathbf{w}\ge0$ with $\mathbf{w}=\mathbf{S}^{-1}\mathbf{v}$. Its trace, which is the sum of its eigenvalues, is therefore non-negative, and $\operatorname{Tr}(\mathbf{S}^{-1}\mathbf{A}^{\top}\mathbf{A}\mathbf{S}^{-1})\le\operatorname{Tr}(\mathbf{S}^{-1})$. Finally, if $\mu_1,\dots,\mu_{KQ}$ denote the eigenvalues of $\mathbf{S}$, which are positive since $\mathbf{S}$ is positive definite, $\operatorname{Tr}(\mathbf{S}^{-1})=\sum_{a=1}^{KQ} 1/\mu_a\le KQ/\mu_{\min}(\mathbf{S})$.
+:::
+
+::: {#lem-x}
+Under [Assumption 2](#ass-bounded), for all $i=1,\dots,n$ and all $t\in[T,T+H]$, $\|\mathbf{x}_i(t)\|^2\le1+(p+1)M_Z^2T^2$.
+:::
+
+::: {.proof}
+By definition of $\mathbf{x}_i(t)$ in @sec-basis, $\|\mathbf{x}_i(t)\|^2=\sum_{k=1}^{K}\psi_k(t)^2\|\mathbf{u}_i\|^2$. B-splines are non-negative and sum to one, so that $\sum_k\psi_k(t)^2\le\big(\sum_k\psi_k(t)\big)^2=1$, and $\|\mathbf{x}_i(t)\|^2\le\|\mathbf{u}_i\|^2$. Next, by ([-@eq-features]), the definition of $\mathbf{J}_\ell$ and ([-@eq-predictors]),
+$$
+u_{i,\ell,r}=\int_0^T\Big(\sum_{j=1}^{h_\ell}c_{i,\ell,j}\,\theta_{\ell,j}(s)\Big)B_r(s)\,ds=\int_0^T Z_{i,\ell}(s)\,B_r(s)\,ds.
+$$
+Since $B_r\ge0$, [Assumption 2](#ass-bounded) gives $|u_{i,\ell,r}|\le M_Z\int_0^T B_r(s)\,ds$. Using again that the $B_r$ sum to one,
+$$
+\sum_{r=1}^{q}u_{i,\ell,r}^2\le\Big(\sum_{r=1}^{q}|u_{i,\ell,r}|\Big)^2\le M_Z^2\Big(\int_0^T\sum_{r=1}^{q}B_r(s)\,ds\Big)^2=M_Z^2T^2.
+$$
+Summing over $\ell=0,\dots,p$ and adding the first entry of $\mathbf{u}_i$, equal to 1, gives $\|\mathbf{u}_i\|^2\le1+(p+1)M_Z^2T^2$.
+:::
+
+::: {.proof}
+## Proof of @thm-bound
+For all $i$ and $t$, the Cauchy--Schwarz inequality in $\mathbb{R}^{KQ}$ and @lem-x give
+$$
+\big(\mathbf{x}_i(t)^{\top}(\widehat{\mathbf{b}}-\mathbf{b}^*)\big)^2\le\|\mathbf{x}_i(t)\|^2\,\|\widehat{\mathbf{b}}-\mathbf{b}^*\|^2\le\big(1+(p+1)M_Z^2T^2\big)\|\widehat{\mathbf{b}}-\mathbf{b}^*\|^2.
+$$
+Integrating over $t\in[T,T+H]$, an interval of length $H$, taking the expectation and averaging over $i$ gives $\mathcal{R}(\widehat{\mathbf{b}})\le H(1+(p+1)M_Z^2T^2)\,\mathbb{E}[\|\widehat{\mathbf{b}}-\mathbf{b}^*\|^2]$, and @lem-est concludes the proof.
+:::
+
+::: {.proof}
+## Proof of @cor-rate
+The eigenvalues of $\mathbf{S}^{-1}$ are the inverses of those of $\mathbf{S}$, so that $\|\mathbf{S}^{-1}\mathbf{v}\|\le\|\mathbf{v}\|/\mu_{\min}(\mathbf{S})$ for all $\mathbf{v}\in\mathbb{R}^{KQ}$. Applying this inequality with $\mathbf{v}=\mathbf{P}\mathbf{b}^*$ in @thm-bound and using [Assumption 3](#ass-cond) gives the bound. Since $H$, $p$, $M_Z$, $T$, $K$, $Q$, $\sigma^2$, $c$, $\lambda$ and $\|\mathbf{P}\mathbf{b}^*\|$ do not depend on $n$ and $m_2$, the bound is $O(1/(nm_2))$.
+:::
+
+# Appendix B: Hyperparameter grids {#sec-grids .unnumbered}
+
+@tbl-grids lists the grids from which the random search draws the configurations of each method. For FoF, the same basis size $h$ is used for all the predictors. All the B-spline bases are cubic with equally spaced knots.
+
+```{python}
+#| label: tbl-grids
+#| tbl-cap: "Hyperparameter grids. Persistence and Mean curve have no hyperparameter. The last column gives the number of configurations of each grid."
+HYPER = {
+    "FoF": {"K": "basis size in future time <em>K</em>",
+            "q": "basis size in past time <em>q</em>",
+            "h": "basis size of the predictors <em>h</em>",
+            "lam": "penalty weight <em>λ</em>"},
+    "Goldberg": {"N": "basis size", "p": "number of principal components",
+                 "sigma2": "ridge parameter <em>σ</em><sup>2</sup>"},
+    "Ridge": {"alpha": "penalty weight <em>ρ</em>"},
+    "XGBoost": {"n_estimators": "number of trees", "max_depth": "maximum depth",
+                "learning_rate": "learning rate"},
+    "MLP": {"width": "width of the hidden layers", "depth": "number of hidden layers",
+            "alpha": "<em>L</em><sup>2</sup> penalty",
+            "learning_rate": "initial learning rate"},
+}
+
+
+def power10(v):
+    k = np.log10(v)
+    if v > 0 and np.isclose(k, round(k)):
+        k = int(round(k))
+        return {0: "1", 1: "10"}.get(k, f"10<sup>{k}</sup>".replace("-", "\u2212"))
+    return None
+
+
+def fmt_values(values):
+    """Consecutive powers of ten are abbreviated as 10, 10^2, ..., 10^7."""
+    powers = [power10(v) for v in values]
+    exps = [int(round(np.log10(v))) for v in values] if all(powers) else []
+    if len(values) > 3 and exps and all(b - a == 1 for a, b in zip(exps, exps[1:])):
+        return f"{powers[0]}, {powers[1]}, …, {powers[-1]}"
+    if all(powers) and any(v >= 1e3 or v < 1e-1 for v in values):
+        return ", ".join(powers)
+    return ", ".join(f"{v:g}" for v in values)
+
+
+rows = []
+for name, labels in HYPER.items():
+    for i, (key, label) in enumerate(labels.items()):
+        first = i == 0
+        rows.append(f"<tr><td>{name if first else ''}</td><td>{label}</td>"
+                    f"<td>{fmt_values(grids[name][key])}</td>"
+                    f"<td>{grid_size[name] if first else ''}</td></tr>")
+display(HTML("<table><thead><tr><th>Method</th><th>Hyperparameter</th><th>Values</th>"
+             "<th>Size</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>"))
+```
+
 
 # References {.unnumbered}
 

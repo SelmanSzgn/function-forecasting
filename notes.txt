@@ -1,0 +1,14 @@
+Recréer l'environnement :
+
+    $ micromamba env remove -n template-python -y
+    $ micromamba create -f environment.yml -y
+    $ micromamba activate template-python
+    $ quarto render
+
+WSL vers Windows :
+
+    $ cp main.pdf main.html /mnt/c/Dev/computo-preview
+
+Preview depuis WSL : 
+
+    & cmd.exe /c start "" "$(wslpath -w main.html)"
