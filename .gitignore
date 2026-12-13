@@ -74,3 +74,5 @@ cache/
 # <<< computorg base <<<
 
 /.quarto/
+
+/src/results/_test/
