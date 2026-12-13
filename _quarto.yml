@@ -4,7 +4,7 @@ project:
     - main.qmd
     - README.qmd
 
-title: "Function continuation forecasting from past functional covariates with application to sensor data"
+title: "Function continuation forecasting from past covariates with application to sensor data"
 author:
   - name: Selman Sezgin
     corresponding: true
