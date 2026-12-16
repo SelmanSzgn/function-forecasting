@@ -1,17 +1,19 @@
 # Experiments (external step)
 
-Code of the experiments of the paper. The benchmark takes several hours,
-so it is run outside the document: `main.qmd` only reads its results.
+Code of the experiments of the paper, on the cycling data and on synthetic
+data. The benchmark takes several hours, so it is run outside the document:
+`main.qmd` only reads its results.
 
 ## Structure
 
 ```
 data/cycling.Rdata    cycling sessions (216 sessions, 30 min, 1 Hz)
-data.py               loading and cleaning
+data.py               cycling data (loading, cleaning) and synthetic data
 models/               one class (fit / predict) per method
 benchmark.py          options, splits, random search, test metrics
-run_experiments.py    runs the 3 horizons x 2 scenarios of the paper
-results/cycling/      outputs, one folder per horizon and scenario
+run_experiments.py    runs the 3 horizons x 2 scenarios of each dataset
+results/<dataset>/    outputs (cycling, synthetic), one folder per horizon
+                      and scenario
 ```
 
 ## Usage
@@ -20,12 +22,14 @@ From the root of the repository, with the environment of
 `environment.yml` activated:
 
 ```
-python -m src.run_experiments --test   # quick check (a few minutes)
-python -m src.run_experiments          # all experiments of the paper
+python -m src.run_experiments --test                 # quick check (a few minutes)
+python -m src.run_experiments                        # cycling data
+python -m src.run_experiments --dataset synthetic    # synthetic data
+python -m src.run_experiments --dataset all          # both
 ```
 
-Each run writes `src/results/cycling/H<H>_<scenario>/` (for instance
-`H060_with`):
+Each run writes `src/results/<dataset>/H<H>_<scenario>/` (for instance
+`src/results/synthetic/H060_with/`):
 
 - `metrics.csv`: one row per split and method (test RMSE and MAE,
   validation RMSE, selected hyperparameters, times);
@@ -33,8 +37,26 @@ Each run writes `src/results/cycling/H<H>_<scenario>/` (for instance
 - `settings.json`: options, grids, duration, machine and package versions;
 - `log.txt`: the full log of the random search.
 
-The `--test` option writes to `src/results/_test/`, which is not used by
-the paper.
+The `--test` option writes to `src/results/_test/<dataset>/`, which is not
+used by the paper.
+
+## Synthetic data
+
+The synthetic trajectories follow a concurrent linear model on
+`[0, T + max H)`, adapted from the simulation design of Tamo Tchomgui et al.
+(Advances in Data Analysis and Classification, 2026, section 5.1), with time
+rescaled to `u = t / (T + max H)`:
+
+    X(t)  = eta_0(u) + eta_1(u) Z1(t) + eta_2(u) Z2(t) + eta_3(u) Z3(t) + noise,
+    Zl(t) = xi_1 + log(10 + u) ** xi_2 + xi_3 sin(2 pi u / xi_4),
+
+with xi_1, xi_2, xi_3 ~ U[-2, 2] and xi_4 ~ U[0.25, 1], drawn for each
+trajectory and covariate. The functional parameters `eta_l` are fixed (the
+constants of the article). The target and the covariates are observed with
+a Gaussian white noise (standard deviations 1 and 0.25). The curves are
+drawn once with a fixed seed and cut to `[0, T + H)` for each horizon, so
+that all the horizons and scenarios use the same trajectories. The generator
+is in `data.py` and its options in `SYNTHETIC` in `benchmark.py`.
 
 ## Protocol
 

@@ -114,7 +114,7 @@ In this paper, we show that this problem fits in the framework of linear functio
 
 The contributions of the paper are the following. First, we formalize the forecasting problem and position it with respect to the literature on the reconstruction of partially observed functional data and on functional time series. Second, we detail a penalized function-on-function regression with intercept, derive its closed-form estimator, and bound its predictive risk. Third, we compare this approach on recordings of `{python} n_sessions` cycling sessions with naive benchmarks, with the functional method of @goldberg2014, and with non-functional machine learning methods, without and with covariates and for three forecast horizons. The Python code reproducing all experiments, tables and figures is publicly available in the repository of this article, and all the tables and figures of this document are produced by its code (@sec-reproduce).
 
-The paper is organized as follows. @sec-problem states the problem. @sec-method presents the model and its estimation. @sec-application is devoted to the application to cycling data. @sec-conclusion concludes the paper. The proofs are given in [Appendix A](#sec-proofs) and the hyperparameter grids of all methods in [Appendix B](#sec-grids).
+The paper is organized as follows. @sec-problem states the problem. @sec-method presents the model and its estimation. @sec-setup describes the experimental setup, @sec-simulation presents a simulation study on synthetic data and @sec-application the application to cycling data. @sec-conclusion concludes the paper. The proofs are given in [Appendix A](#sec-proofs) and the hyperparameter grids of all methods in [Appendix B](#sec-grids).
 
 # Problem statement {#sec-problem}
 
@@ -307,13 +307,14 @@ inversely to the number $nm_2$ of observed future values. Finally, neither the n
 
 
 
-# Application to cycling data {#sec-application}
+# Experimental setup {#sec-setup}
 
 ```{python}
 #| label: load-results
 #| include: false
-# Results of the external step (src/run_experiments.py), one folder per
-# horizon and scenario.
+# Results of the external step on the cycling data (src/run_experiments.py),
+# one folder per horizon and scenario. The protocol and the grids are the same
+# for the synthetic data.
 runs = [(H, sc) for H in HORIZONS for sc in SCENARIOS]
 missing = [str(output_dir(H, sc)) for H, sc in runs
            if not (output_dir(H, sc) / "metrics.csv").exists()]
@@ -359,7 +360,211 @@ def ridge_params(p):
 p_with = len(SCENARIOS["with"])
 fof0, ridge0 = fof_params(0), ridge_params(0)
 fof3, ridge3 = fof_params(p_with), ridge_params(p_with)
+
+# Shared by the tables and figures of both datasets.
+ORDER = ["Persistence", "Mean curve", "Goldberg", "Ridge", "XGBoost", "MLP", "FoF"]
+SC_TITLE = {"without": "Without covariates", "with": "With covariates"}
+n_curves, n_past_shown = 4, 30  # forecast examples: number of trajectories, past shown
+shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost"]
+labels = {"Goldberg": "BLUP"}
+colors = {"Goldberg": "C0", "Ridge": "C2", "XGBoost": "C1"}
+
+
+def duration_text(seconds):
+    if seconds >= 3600:
+        return f"about {seconds / 3600:.0f} hours"
+    if seconds >= 60:
+        return f"about {seconds / 60:.0f} minutes"
+    return "less than a minute"
 ```
+
+
+FoF is compared with competing methods on synthetic data (@sec-simulation) and on cycling data (@sec-application), with the same protocol.
+
+**Scenarios.** The past length is fixed to `{python} math(f'T={T}')`, and three forecast horizons are considered, `{python} math('H\\in\\{' + ','.join(map(str, HORIZONS)) + '\\}')`, from short to long term; for the cycling data, the time unit is the second. Two scenarios are compared. In the scenario *without covariates*, the past of the target is the only predictor ($p=0$). In the scenario *with covariates*, the past of the $p$ covariates are added. The comparison of both scenarios quantifies the information brought by the past of the covariates.
+
+**Competing methods.** FoF is compared with the following methods, which all forecast the whole future grid at once.
+
+- *Persistence* repeats the last observed value of the target over the horizon.
+- *Mean curve* forecasts the mean future curve of the training sample, whatever the trajectory.
+- *BLUP* is the best linear unbiased predictor of @goldberg2014, in its ridge form. The complete training curves of the target are smoothed by regression splines, their mean and principal components are estimated by functional principal component analysis, and the continuation of a new curve is predicted from its observed part. This method does not use the covariates, so that its forecasts are identical in both scenarios.
+- *Ridge*, *XGBoost* and *MLP* are non-functional methods applied to the discretized curves: the past of all the predictors is concatenated into a vector of $(p+1)m_1$ values, and the $m_2$ future values are predicted jointly. Ridge is the multi-output ridge regression, with a common penalty weight $\rho$ on all its coefficients. XGBoost is the gradient boosting of regression trees, with one sequence of trees per future time. MLP is a multilayer perceptron with $m_2$ outputs.
+
+**Protocol.** The trajectories are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`). Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. The grids of the competing methods contain at most `{python} competitor_max` configurations and are therefore evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FoF are drawn. For FoF, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to the original scale. The predictive performance is measured by the root mean squared error and the mean absolute error over the test trajectories $\mathcal{I}$ and the future grid,
+$$
+\mathrm{RMSE}=\left(\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big(X_i(t_j)-\widehat X_i(t_j)\big)^2\right)^{1/2},
+$$
+
+$$
+\mathrm{MAE}=\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big|X_i(t_j)-\widehat X_i(t_j)\big|.
+$$
+The whole procedure is repeated over `{python} n_splits` random splits, which are the same for all the methods and all the scenarios.
+
+# Simulation study {#sec-simulation}
+
+```{python}
+#| label: load-synthetic
+#| include: false
+from src.benchmark import DATASETS, SYNTHETIC
+from src.data import ETA0_EXPONENT, SYNTHETIC_ETA, XI4_RANGE
+
+# Results of the external step on the synthetic data, one folder per horizon and scenario.
+syn_scenarios = DATASETS["synthetic"]
+syn_runs = [(H, sc) for H in HORIZONS for sc in syn_scenarios]
+missing = [str(output_dir(H, sc, "synthetic")) for H, sc in syn_runs
+           if not (output_dir(H, sc, "synthetic") / "metrics.csv").exists()]
+if missing:
+    raise FileNotFoundError(
+        "Results not found, run `python -m src.run_experiments --dataset synthetic` first: "
+        + ", ".join(missing))
+
+syn_metrics = pd.concat([pd.read_csv(output_dir(H, sc, "synthetic") / "metrics.csv")
+                         for H, sc in syn_runs], ignore_index=True)
+syn_settings = {}
+for H, sc in syn_runs:
+    with open(output_dir(H, sc, "synthetic") / "settings.json") as f:
+        syn_settings[H, sc] = json.load(f)
+syn_ref = syn_settings[syn_runs[0]]
+for key in ["n_curves", "seed", "n_splits", "fractions", "n_trials", "grids", "T"]:
+    assert all(s[key] == syn_ref[key] for s in syn_settings.values()), f"runs differ in {key}"
+
+syn_n = syn_ref["n_curves"]
+syn_fractions = syn_ref["fractions"]
+syn_n_train = int(syn_fractions[0] * syn_n)
+syn_n_val = int(syn_fractions[1] * syn_n)
+syn_n_test = syn_n - syn_n_train - syn_n_val
+syn_n_splits = syn_ref["n_splits"]
+syn_duration = SYNTHETIC["duration"]
+eta_const = [SYNTHETIC_ETA[z] for z in ["Z1", "Z2", "Z3"]]  # eta_l(u) = kappa_l sin(4 pi u / omega_l)
+syn_total_text = duration_text(sum(s["duration_s"] for s in syn_settings.values()))
+syn_summary = syn_metrics.groupby(["scenario", "H", "model"])[["rmse", "mae"]].agg(["mean", "std"])
+
+
+def syn_best(H, sc, metric):
+    """Methods with the lowest mean, rounded to two decimals (as in the table)."""
+    rounded = {m: round(syn_summary.loc[(sc, H, m), (metric, "mean")], 2) for m in ORDER}
+    low = min(rounded.values())
+    return {m for m, v in rounded.items() if v == low}
+
+
+def syn_mean(model, H, sc, metric="rmse"):
+    return syn_summary.loc[(sc, H, model), (metric, "mean")]
+
+
+def syn_diffs(a, b, sc_a, sc_b):
+    """RMSE of a minus RMSE of b, for each horizon, two decimals."""
+    return fmt_list([f"{syn_mean(a, H, sc_a) - syn_mean(b, H, sc_b):.2f}" for H in HORIZONS])
+
+
+def pct_range(values):
+    return f"{min(values):.0f} to {max(values):.0f}"
+
+
+# Gain of the best method over the mean curve, for each scenario and horizon (%).
+syn_gains = {sc: [100 * (syn_mean("Mean curve", H, sc) - min(syn_mean(m, H, sc) for m in ORDER))
+                  / syn_mean("Mean curve", H, sc) for H in HORIZONS] for sc in syn_scenarios}
+syn_cov_fof = [100 * (syn_mean("FoF", H, "without") - syn_mean("FoF", H, "with"))
+               / syn_mean("FoF", H, "without") for H in HORIZONS]
+```
+
+Before the application to cycling data, the methods are compared in a controlled setting, on synthetic data. The synthetic trajectories are not generated from model ([-@eq-model]), but from a concurrent linear model in which the target depends on the covariates at the same time.
+
+## Data generation {#sec-synthetic-data}
+
+The synthetic trajectories follow the simulation design of @tamo2026 for the concurrent model. Each trajectory consists of a target $X_i$ and $p=3$ covariates $Z_{i,1}, Z_{i,2}, Z_{i,3}$, observed on the grid $t=0,1,\dots,`{python} syn_duration - 1`$, that is on the longest interval $[0,T+H]$ considered. In order to use the functions of @tamo2026, defined on $[0,1]$, time is rescaled to `{python} math(f'u=t/{syn_duration}')`. The covariates are
+$$
+Z_{i,\ell}(t)=\xi_{i,\ell,1}+\big(\log(10+u)\big)^{\xi_{i,\ell,2}}+\xi_{i,\ell,3}\,\sin\!\left(\frac{2\pi u}{\xi_{i,\ell,4}}\right),\qquad \ell=1,2,3,
+$$
+where the $\xi_{i,\ell,r}$ are independent, uniformly distributed on $[-2,2]$ for $r=1,2,3$ and on `{python} math(f'[{XI4_RANGE[0]},{XI4_RANGE[1]:g}]')` for $r=4$. The target follows the concurrent model
+$$
+X_i(t)=\eta_0(u)+\sum_{\ell=1}^{3}\eta_\ell(u)\,Z_{i,\ell}(t)+\nu_X\,\zeta_i(t),
+$$ {#eq-concurrent}
+where the $\zeta_i(t)$ are independent standard Gaussian variables, and the functional parameters are those of @tamo2026,
+$$
+\eta_0(u)=\big(\log(10-2\pi u)\big)^{`{python} ETA0_EXPONENT`},\qquad \eta_\ell(u)=\kappa_\ell\,\sin\!\Big(\frac{4\pi u}{\omega_\ell}\Big),\quad \ell=1,2,3,
+$$
+with `{python} math(f'(\\kappa_1,\\kappa_2,\\kappa_3)=({eta_const[0][0]},{eta_const[1][0]},{eta_const[2][0]})')` and `{python} math(f'(\\omega_1,\\omega_2,\\omega_3)=({eta_const[0][1]},{eta_const[1][1]},{eta_const[2][1]})')`. The covariates are observed with an additional Gaussian white noise of standard deviation `{python} math(f'\\nu_Z={SYNTHETIC["noise_covariates"]}')`, and the noise level of the target is `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')`. A sample of `{python} math(f'n={syn_n}')` trajectories is generated once, and the curves are cut to $[0,T+H]$ for each horizon.
+
+
+
+## Results {#sec-synthetic-results}
+
+The protocol of @sec-setup is applied with `{python} syn_n_splits` random splits of the `{python} syn_n` trajectories into `{python} syn_n_train`, `{python} syn_n_val` and `{python} syn_n_test` trajectories. In the scenario with covariates, the predictors are the past of $X$, $Z_1$, $Z_2$ and $Z_3$ (`{python} math('p=3')`). These experiments take `{python} syn_total_text` and are run with the command `python -m src.run_experiments --dataset synthetic`.
+
+::: {#tbl-synthetic}
+
+```{python}
+#| label: synthetic-table
+def syn_cell(model, H, sc, metric):
+    m = syn_summary.loc[(sc, H, model), (metric, "mean")]
+    s = syn_summary.loc[(sc, H, model), (metric, "std")]
+    text = f"{m:.2f}"
+    if model in syn_best(H, sc, metric):
+        text = f"<strong>{text}</strong>"
+    return f"<td>{text} ({s:.2f})</td>"
+
+
+n_cols = 1 + 2 * len(HORIZONS)
+html = ["<table><thead><tr><th></th>"]
+html += [f'<th colspan="2"><em>H</em> = {H}</th>' for H in HORIZONS]
+html += ["</tr><tr><th>Method</th>"] + ["<th>RMSE</th><th>MAE</th>"] * len(HORIZONS)
+html += ["</tr></thead><tbody>"]
+for sc in syn_scenarios:
+    html += [f'<tr><td colspan="{n_cols}"><em>{SC_TITLE[sc]}</em></td></tr>']
+    for model in ORDER:
+        html += [f"<tr><td>{'BLUP' if model == 'Goldberg' else model}</td>"]
+        html += [syn_cell(model, H, sc, metric) for H in HORIZONS for metric in ("rmse", "mae")]
+        html += ["</tr>"]
+html += ["</tbody></table>"]
+display(HTML("".join(html)))
+```
+
+Test RMSE and MAE on the synthetic data, for `{python} math(f'T={T}')`. Mean (standard deviation) over `{python} syn_n_splits` random splits. Within each scenario, the best mean of each column, rounded to two decimals, is in bold. Persistence, Mean curve and BLUP only use the target, so that their results are identical in both scenarios.
+:::
+
+@tbl-synthetic reports the test errors of all the methods on the synthetic data.
+
+Persistence provides by far the largest errors, followed by the mean curve, which ignores the past of the trajectory. All the other methods improve substantially on these two baselines: the best method reduces the RMSE of the mean curve by `{python} pct_range(syn_gains["without"])`% without covariates and by `{python} pct_range(syn_gains["with"])`% with covariates, the gain decreasing with the horizon. FoF provides the lowest RMSE and MAE for all the horizons in both scenarios, and its RMSE is lower than that of each other method in each of the `{python} syn_n_splits` splits.
+
+**Without covariates.** The RMSE of BLUP, Ridge and XGBoost exceeds that of FoF by `{python} syn_diffs("Goldberg", "FoF", "without", "without")`, by `{python} syn_diffs("Ridge", "FoF", "without", "without")` and by `{python} syn_diffs("XGBoost", "FoF", "without", "without")` for $H=30$, $60$ and $120$, respectively: the difference with these methods decreases with the horizon. MLP is the second best method for $H=30$, but its RMSE increases faster with the horizon than that of the other methods, and for $H=120$ it is outperformed by Ridge, XGBoost and BLUP. Ridge, which is linear in the past of the target as FoF but without smoothness constraint on the coefficients, is the second best method for $H=60$ and $H=120$.
+
+**With covariates.** The past of the covariates decreases the RMSE of all the methods that use it, for all the horizons and in each of the `{python} syn_n_splits` splits: by `{python} syn_diffs("FoF", "FoF", "without", "with")` for FoF, `{python} syn_diffs("Ridge", "Ridge", "without", "with")` for Ridge, `{python} syn_diffs("MLP", "MLP", "without", "with")` for MLP and `{python} syn_diffs("XGBoost", "XGBoost", "without", "with")` for XGBoost, for $H=30$, $60$ and $120$, respectively. For FoF, this corresponds to a relative decrease of `{python} pct_range(syn_cov_fof)`%. Although the target only depends on the covariates at the same time, the covariates are smooth functions of time with random coefficients, so that their past is informative about their future, and therefore about the future of the target. This contrasts with the cycling data (@sec-results), where the gain brought by the covariates is moderate. In this scenario, Ridge is the second best method for all the horizons, with a RMSE larger than that of FoF by `{python} syn_diffs("Ridge", "FoF", "with", "with")`. For $H=30$, the RMSE of FoF, `{python} f"{syn_mean('FoF', 30, 'with'):.2f}"`, is close to the standard deviation `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')` of the noise of the target, below which the RMSE of a forecast cannot be expected to fall.
+
+@fig-synthetic-examples displays the forecasts of four test trajectories. FoF provides smooth forecasts that follow the oscillations of the target, whereas the forecasts of Ridge and XGBoost are irregular, as each future time is forecast separately. BLUP, which only uses the past of the target, can miss the level of the future trajectory (bottom right).
+
+::: {#fig-synthetic-examples}
+
+```{python}
+#| label: synthetic-examples-plot
+H_syn, sc_syn, split_syn = 60, "with", 0
+preds = np.load(output_dir(H_syn, sc_syn, "synthetic") / "predictions.npz")
+s, t = preds["s"][-n_past_shown:], preds["t"]
+
+fig, axes = plt.subplots(2, 2, figsize=(7, 4.6), sharex=True)
+for i, ax in enumerate(axes.flat[:n_curves]):
+    past = preds[f"{split_syn}_past"][i, -n_past_shown:]
+    true = preds[f"{split_syn}_true"][i]
+    ax.plot(np.append(s, t[0]), np.append(past, true[0]), color="0.6", linewidth=0.9)
+    ax.plot(t, true, color="k", linewidth=0.9, zorder=2, label="Observed")
+    for name in shown_models:
+        style = (dict(color="C3", linewidth=2.2, zorder=4) if name == "FoF"
+                 else dict(color=colors[name], linewidth=1.0, alpha=0.75, zorder=3))
+        ax.plot(t, preds[f"{split_syn}_{name}"][i], label=labels.get(name, name), **style)
+    ax.axvline(T, color="0.6", linestyle="--", linewidth=0.8)
+for ax in axes[:, 0]:
+    ax.set_ylabel("$X(t)$")
+for ax in axes[-1]:
+    ax.set_xlabel("Time")
+handles, legend_labels = axes[0, 0].get_legend_handles_labels()
+fig.legend(handles, legend_labels, loc="lower center", ncol=len(legend_labels), frameon=False)
+fig.tight_layout(rect=(0, 0.06, 1, 1))
+plt.show()
+```
+
+Examples of test forecasts on the synthetic data, for `{python} math(f'T={T}')` and `{python} math(f'H={H_syn}')`, in the scenario `{python} SC_TITLE[sc_syn].lower()`: past (grey), observed future (black) and forecasts of several methods.
+:::
+
+# Application to cycling data {#sec-application}
 
 ## Data {#sec-data}
 
@@ -387,34 +592,13 @@ plt.show()
 Cycling data: power, slope, heart rate and speed over the `{python} duration_min` minutes of 20 sessions (grey), one of which is highlighted (blue). 
 :::
 
-## Experimental setup {#sec-setup}
-
-**Scenarios.** The past length is fixed to `{python} math(f'T={T}')` seconds, and three forecast horizons are considered, `{python} math('H\\in\\{' + ','.join(map(str, HORIZONS)) + '\\}')` seconds, from short to long term. Two scenarios are compared. In the scenario *without covariates*, the past of the power is the only predictor ($p=0$). In the scenario *with covariates*, the past of the slope, of the heart rate and of the speed are added (`{python} math(f'p={p_with}')`). The comparison of both scenarios quantifies the information brought by the past of the covariates.
-
-**Competing methods.** FoF is compared with the following methods, which all forecast the whole future grid at once.
-
-- *Persistence* repeats the last observed value of the target over the horizon.
-- *Mean curve* forecasts the mean future curve of the training sample, whatever the trajectory.
-- *BLUP* is the best linear unbiased predictor of @goldberg2014, in its ridge form. The complete training curves of the target are smoothed by regression splines, their mean and principal components are estimated by functional principal component analysis, and the continuation of a new curve is predicted from its observed part. This method does not use the covariates, so that its forecasts are identical in both scenarios.
-- *Ridge*, *XGBoost* and *MLP* are non-functional methods applied to the discretized curves: the past of all the predictors is concatenated into a vector of $(p+1)m_1$ values, and the $m_2$ future values are predicted jointly. Ridge is the multi-output ridge regression, with a common penalty weight $\rho$ on all its coefficients. XGBoost is the gradient boosting of regression trees, with one sequence of trees per future time. MLP is a multilayer perceptron with $m_2$ outputs.
-
-**Protocol.** The `{python} n_sessions` sessions are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`), that is `{python} n_train`, `{python} n_val` and `{python} n_test` sessions. Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. The grids of the competing methods contain at most `{python} competitor_max` configurations and are therefore evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FoF are drawn. For FoF, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to watts. The predictive performance is measured by the root mean squared error and the mean absolute error over the test sessions $\mathcal{I}$ and the future grid,
-$$
-\mathrm{RMSE}=\Big(\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big(X_i(t_j)-\widehat X_i(t_j)\big)^2\Big)^{1/2},
-$$
-
-$$
-\mathrm{MAE}=\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big|X_i(t_j)-\widehat X_i(t_j)\big|.
-$$
-The whole procedure is repeated over `{python} n_splits` random splits, which are the same for all the methods and all the scenarios.
+The protocol of @sec-setup is applied to the `{python} n_sessions` sessions, split into `{python} n_train`, `{python} n_val` and `{python} n_test` sessions. In the scenario with covariates, the past of the slope, of the heart rate and of the speed are added (`{python} math(f'p={p_with}')`), and the forecasts are transformed back to watts.
 
 ## Results {#sec-results}
 
 ```{python}
 #| label: results-helpers
 #| include: false
-ORDER = ["Persistence", "Mean curve", "Goldberg", "Ridge", "XGBoost", "MLP", "FoF"]
-SC_TITLE = {"without": "Without covariates", "with": "With covariates"}
 summary = metrics.groupby(["scenario", "H", "model"])[["rmse", "mae"]].agg(["mean", "std"])
 
 
@@ -511,8 +695,7 @@ Test RMSE and MAE (in watts) on the cycling data, for `{python} math(f'T={T}')` 
 ```{python}
 #| label: examples-settings
 #| include: false
-H_ex, sc_ex, split_ex, n_curves, n_past_shown = 60, "with", 1, 4, 30
-shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost"]
+H_ex, sc_ex, split_ex = 60, "with", 1
 ```
 
 ::: {#fig-examples}
@@ -521,8 +704,6 @@ shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost"]
 #| label: examples-plot
 preds = np.load(output_dir(H_ex, sc_ex) / "predictions.npz")
 s, t = preds["s"][-n_past_shown:], preds["t"]
-labels = {"Goldberg": "BLUP"}
-colors = {"Goldberg": "C0", "Ridge": "C2", "XGBoost": "C1"}
 
 fig, axes = plt.subplots(2, 2, figsize=(7, 4.6), sharex=True)
 for i, ax in enumerate(axes.flat[:n_curves]):
@@ -555,14 +736,6 @@ Examples of test forecasts on the cycling data, for `{python} math(f'T={T}')` an
 #| include: false
 machine = ref["machine"]
 versions = ", ".join(f"{k} {v}" for k, v in machine["packages"].items())
-
-
-def duration_text(seconds):
-    if seconds >= 3600:
-        return f"about {seconds / 3600:.0f} hours"
-    if seconds >= 60:
-        return f"about {seconds / 60:.0f} minutes"
-    return "less than a minute"
 
 
 total_text = duration_text(sum(s["duration_s"] for s in settings.values()))
@@ -602,11 +775,16 @@ over the forecast horizon. We showed that a classical linear
 function-on-function regression, with a functional intercept and a ridge
 penalty, solves this problem in closed form, and that its predictive risk
 decreases inversely to the number of observed future values, with a
-variance term proportional to the number of parameters. On the cycling
+variance term proportional to the number of parameters. In a simulation
+study based on a concurrent model, this functional regression provides the
+most accurate forecasts for all the horizons, and the past of the
+covariates decreases its root mean squared error by `{python} pct_range(syn_cov_fof)`%. On the cycling
 data, this functional regression is comparable to or more accurate than a
 functional reconstruction method and non-functional methods applied to
 the discretized curves, with small but consistent gains over the ridge
-regression. The covariates slightly improve its forecasts.
+regression. The covariates only slightly improve its forecasts, which
+indicates that at these horizons the past of the slope, of the heart rate
+and of the speed carries little information about the future of the power.
 
 Natural extensions of this functional regression include a penalty weight
 specific to each predictor, which would allow a soft selection of the

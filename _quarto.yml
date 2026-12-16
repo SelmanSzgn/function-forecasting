@@ -4,7 +4,7 @@ project:
     - main.qmd
     - README.qmd
 
-title: "Function continuation forecasting from past covariates with application to sensor data"
+title: "Forecasting functional data using covariates with application to sensor data"
 author:
   - name: Selman Sezgin
     corresponding: true
@@ -49,12 +49,15 @@ abstract: >+
   functions, we derive the estimator in closed form. A theoretical analysis
   bounds its predictive risk by a bias term and a variance term proportional
   to the number of parameters, and establishes that it decreases inversely
-  to the number of observed future values. Finally, experiments on the
-  Cycling dataset show that this functional regression is comparable to or
-  more accurate than a functional reconstruction method and non-functional
-  methods applied to the discretized curves, and that the covariates
-  slightly improve its forecasts. Python code reproducing all experiments
-  is publicly available.
+  to the number of observed future values. A simulation study based on a
+  concurrent functional model illustrates the good performance of the
+  method, which provides the most accurate forecasts at all the horizons
+  considered and benefits substantially from the past of the covariates.
+  Finally, experiments on the Cycling dataset show that this functional
+  regression is comparable to or more accurate than a functional
+  reconstruction method and non-functional methods applied to the
+  discretized curves, and that the covariates only slightly improve its
+  forecasts. Python code reproducing all experiments is publicly available.
 keywords: [functional data analysis, forecasting, functional regression, basis expansion]
 bibliography: references.bib
 github-user: computorg

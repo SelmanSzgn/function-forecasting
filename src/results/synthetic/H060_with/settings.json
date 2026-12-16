@@ -1,20 +1,21 @@
 {
- "H": 30,
+ "dataset": "synthetic",
+ "H": 60,
  "scenario": "with",
- "started": "2026-12-09 22:34:31",
- "saved": "2026-12-09 22:35:12",
- "duration_s": 41,
- "n_curves": 216,
+ "started": "2026-12-15 14:04:44",
+ "saved": "2026-12-15 17:27:45",
+ "duration_s": 11783,
+ "n_curves": 300,
  "n_predictors": 4,
  "T": 240,
  "seed": 0,
- "n_splits": 1,
+ "n_splits": 10,
  "fractions": [
   0.7,
   0.15,
   0.15
  ],
- "n_trials": 2,
+ "n_trials": 100,
  "models": [
   "Persistence",
   "Mean curve",
@@ -25,37 +26,17 @@
   "MLP"
  ],
  "data": {
-  "path": "/home/selmansezgin/dev/function-forecasting/src/data/cycling.Rdata",
-  "target": "WATTS",
-  "start": 1200,
+  "n": 300,
   "T": 240,
-  "bounds": {
-   "WATTS": [
-    0,
-    2000
-   ],
-   "HR": [
-    30,
-    220
-   ],
-   "KPH": [
-    0,
-    100
-   ],
-   "SLOPE": [
-    -25,
-    25
-   ],
-   "CAD": [
-    0,
-    200
-   ]
-  },
-  "H": 30,
+  "duration": 360,
+  "seed": 1,
+  "noise_target": 1.0,
+  "noise_covariates": 0.25,
+  "H": 60,
   "covariates": [
-   "SLOPE",
-   "HR",
-   "KPH"
+   "Z1",
+   "Z2",
+   "Z3"
   ]
  },
  "grids": {

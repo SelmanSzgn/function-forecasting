@@ -1,8 +1,8 @@
 """Benchmark: random splits, random search on validation, test metrics.
 
-One call to `run` handles one forecast horizon H and one scenario
-(without or with covariates) and writes its results to a fixed folder,
-src/results/cycling/H<H>_<scenario>/:
+One call to `run` handles one dataset (cycling or synthetic), one forecast
+horizon H and one scenario (without or with covariates) and writes its
+results to a fixed folder, src/results/<dataset>/H<H>_<scenario>/:
 metrics.csv (one row per split and model), predictions.npz (test
 forecasts), settings.json (options, machine, package versions), log.txt.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .data import load_cycling
+from .data import load_cycling, load_synthetic
 from .models.functional_regression import FunctionalRegression
 from .models.goldberg import Goldberg
 from .models.mean_curve import MeanCurve
@@ -32,7 +32,8 @@ from .models.xgboost_model import XGBoost
 
 # ---------------------------------------------------------------- options
 ROOT = Path(__file__).resolve().parent
-RESULTS_DIR = ROOT / "results" / "cycling"
+RESULTS_ROOT = ROOT / "results"
+RESULTS_DIR = RESULTS_ROOT / "cycling"
 SEED = 0
 N_SPLITS = 10
 FRACTIONS = (0.7, 0.15, 0.15)  # train, validation, test
@@ -48,6 +49,20 @@ CYCLING = dict(
     bounds={"WATTS": (0, 2000), "HR": (30, 220), "KPH": (0, 100),
             "SLOPE": (-25, 25), "CAD": (0, 200)},
 )
+
+# Synthetic data (concurrent model of data.py), drawn once on [0, T + max H)
+SYNTHETIC = dict(
+    n=300,
+    T=240,
+    duration=240 + max(HORIZONS),
+    seed=1,
+    noise_target=1.0,
+    noise_covariates=0.25,
+)
+DATASETS = {
+    "cycling": SCENARIOS,
+    "synthetic": {"without": [], "with": ["Z1", "Z2", "Z3"]},
+}
 
 # p = number of predictors (past of the target + covariates)
 MODELS = {
@@ -110,8 +125,20 @@ def standardize(past, future, train):
     return past_std, (future - mean[0]) / sd[0], mean[0], sd[0]
 
 
-def output_dir(H, scenario, results_dir=RESULTS_DIR):
+def output_dir(H, scenario, dataset="cycling", results_dir=None):
+    if results_dir is None:
+        results_dir = RESULTS_ROOT / dataset
     return Path(results_dir) / f"H{H:03d}_{scenario}"
+
+
+def load(dataset, H, scenario):
+    """Data of one dataset, horizon and scenario, and their settings."""
+    covariates = DATASETS[dataset][scenario]
+    if dataset == "cycling":
+        data = dict(CYCLING, H=H, covariates=covariates)
+        return load_cycling(**data), data
+    data = dict(SYNTHETIC, H=H, covariates=covariates)
+    return load_synthetic(**data), data
 
 
 def machine_info():
@@ -122,15 +149,16 @@ def machine_info():
     )
 
 
-def run(H, scenario, n_splits=N_SPLITS, n_trials=N_TRIALS, models=MODELS,
-        results_dir=RESULTS_DIR, verbose=True):
-    """Run the benchmark for horizon H and scenario "without" or "with"
-    covariates. Returns the metrics as a DataFrame."""
-    out = output_dir(H, scenario, results_dir)
+def run(H, scenario, dataset="cycling", n_splits=N_SPLITS, n_trials=N_TRIALS,
+        models=MODELS, results_dir=None, verbose=True):
+    """Run the benchmark for one dataset ("cycling" or "synthetic"), horizon
+    H and scenario ("without" or "with" covariates). Returns the metrics as
+    a DataFrame."""
+    out = output_dir(H, scenario, dataset, results_dir)
     out.mkdir(parents=True, exist_ok=True)
     started = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    log = logging.getLogger(f"benchmark.{out.name}")
+    log = logging.getLogger(f"benchmark.{dataset}.{out.name}")
     log.setLevel(logging.INFO)
     log.propagate = False
     for handler in list(log.handlers):
@@ -145,10 +173,9 @@ def run(H, scenario, n_splits=N_SPLITS, n_trials=N_TRIALS, models=MODELS,
         log.addHandler(handler)
     start_all = time.perf_counter()
 
-    data = dict(CYCLING, H=H, covariates=SCENARIOS[scenario])
-    past, future, s, t = load_cycling(**data)
+    (past, future, s, t), data = load(dataset, H, scenario)
     n, n_pred = past.shape[:2]
-    log.info(f"H={H}, scenario {scenario}: n={n}, predictors={n_pred}, "
+    log.info(f"{dataset}, H={H}, scenario {scenario}: n={n}, predictors={n_pred}, "
              f"T={len(s)}, H={len(t)}, splits={n_splits}, "
              f"models={list(models)}")
     rng = np.random.default_rng(SEED)
@@ -191,7 +218,7 @@ def run(H, scenario, n_splits=N_SPLITS, n_trials=N_TRIALS, models=MODELS,
             predict_time = time.perf_counter() - tic
             preds[f"{split}_{name}"] = y_hat
             rows.append(dict(
-                H=H, scenario=scenario, split=split, model=name,
+                dataset=dataset, H=H, scenario=scenario, split=split, model=name,
                 rmse=rmse(future[te], y_hat), mae=mae(future[te], y_hat),
                 val_rmse=val, fit_time=fit_time, predict_time=predict_time,
                 search_time=search_time, params=json.dumps(params),
@@ -204,7 +231,7 @@ def run(H, scenario, n_splits=N_SPLITS, n_trials=N_TRIALS, models=MODELS,
     metrics.to_csv(out / "metrics.csv", index=False)
     np.savez_compressed(out / "predictions.npz", **preds)
     settings = dict(
-        H=H, scenario=scenario, started=started,
+        dataset=dataset, H=H, scenario=scenario, started=started,
         saved=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         duration_s=round(time.perf_counter() - start_all),
         n_curves=n, n_predictors=n_pred, T=len(s),
