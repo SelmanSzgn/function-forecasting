@@ -51,7 +51,7 @@ start_min = START // 60
 
 # Introduction {#sec-intro}
 
-Functional data analysis (FDA) is a branch of statistics that deals with data which are curves rather than finite-dimensional vectors [@ramsay2005]. Medecine [@yi2022classification], biology [@baladandayuthapani2008bayesian] and finance [@das2019effect] are examples of fields where FDA has been successfully applied. In this work, we consider the problem of forecasting the continuation of a function $X$ given its initial part as well as the initial part of functional covariates. More formally, we consider the $n-$sample $\left\{X_i, \mathbf{Z}_i : 1 \leq i \leq n \right\}$, where $X_i$ is in the space $L^2 \left[0, T+H \right]$ of real-valued square-integrable functions on $[0, T+H]$, and $\mathbf{Z}_i = \left(Z_{i,1},\ldots,Z_{i,p} \right)$ are functional covariates in $L^2 [0, T]$. Given a new trajectory $\{ X_{n+1}, \mathbf{Z}_{n+1} \}$ where $X_{n+1}$ is observed only up to time $T$, we would like to predict its continuation on the forecasting horizon $[T, T+H]$.  The main feature of the problem is that the covariates are themselves only known up to $T$: their future is unknown at the forecasting time and cannot be used as an input. @fig-problem illustrates this setting on the cycling data studied in @sec-application, where the power developed by a cyclist is forecast from the past of the power, of the slope of the road, of the heart rate and of the speed. 
+Functional data analysis (FDA) is a branch of statistics that deals with data which are curves rather than finite-dimensional vectors [@ramsay2005]. It has been successfully applied in many fields, such as medicine [@yi2022classification], biology [@baladandayuthapani2008bayesian], economics and finance [@das2019effect], demography [@hyndman2008] and transportation [@chiou2019]; see @ullah2013 for a review of applications. Its research topics include functional regression [@tamo2024] and clustering [@jacques2014]. In this work, we consider the problem of forecasting the continuation of a function $X$ given its initial part as well as the initial part of functional covariates. More formally, we consider the $n-$sample $\left\{X_i, \mathbf{Z}_i : 1 \leq i \leq n \right\}$, where $X_i$ is in the space $L^2 \left[0, T+H \right]$ of real-valued square-integrable functions on $[0, T+H]$, and $\mathbf{Z}_i = \left(Z_{i,1},\ldots,Z_{i,p} \right)$ are functional covariates in $L^2 [0, T]$. Given a new trajectory $\{ X_{n+1}, \mathbf{Z}_{n+1} \}$ where $X_{n+1}$ is observed only up to time $T$, we would like to predict its continuation on the forecasting horizon $[T, T+H]$.  The main feature of the problem is that the covariates are themselves only known up to $T$: their future is unknown at the forecasting time and cannot be used as an input. @fig-problem illustrates this setting on the cycling data studied in @sec-application, where the power developed by a cyclist is forecast from the past of the power, of the slope of the road, of the heart rate and of the speed. 
 
 ```{python}
 #| label: fig-problem
@@ -100,9 +100,15 @@ Without covariates, forecasting the end of a curve from its beginning has
 been studied in two settings. For independent curves, @goldberg2014
 build the best linear unbiased predictor of the continuation of a curve
 from the mean and the covariance of complete curves, and apply it to call
-center data. When the curves form an ordered sequence, typically one curve
-per day, @shang2017 forecasts the remaining part of the current
-curve from its observed part and from the previous curves. Covariates have
+center data. More generally, the reconstruction of partially observed
+functional data predicts the missing parts of a curve from its observed
+parts [@kraus2015]. In functional time series, the curves form
+an ordered sequence, typically one curve per day, and the next curves are
+forecast from the previous ones [@gao2017]. In this
+setting, @shang2017 and @jiao2023 forecast the remaining part of the current
+curve from its observed part and from the previous curves. These methods rely
+on the dependence between successive curves, whereas the trajectories
+considered here are independent. Covariates have
 been introduced by @ofner2023 for the reconstruction of partially
 observed functional data, but they are observed on the whole domain,
 including the part where the target is missing, which excludes
@@ -110,7 +116,7 @@ forecasting. To the best of our knowledge, the setting considered here,
 with covariates observed only up to the forecast origin and a sample of
 independent trajectories, has not been addressed.
 
-In this paper, we show that this problem fits in the framework of linear function-on-function regression [@ramsay2005]. The future of the target is the functional response, and the predictors are the past of the target and the past of the covariates. We include a functional intercept, expand the intercept and the functional parameters in B-spline bases, and add a ridge penalty on the $L^2$ norm of each functional parameter. The resulting estimator is obtained in closed form. The model is deliberately standard, and since no methodological refinement is performed, the differences observed with non-functional methods can be attributed to the functional treatment of the problem itself.
+In this paper, we show that this problem fits in the framework of linear function-on-function regression [@ramsay2005; @ivanescu2015]. The future of the target is the functional response, and the predictors are the past of the target and the past of the covariates. We include a functional intercept, expand the intercept and the functional parameters in B-spline bases, and add a ridge penalty on the $L^2$ norm of each functional parameter. The resulting estimator is obtained in closed form. The model is deliberately standard, and since no methodological refinement is performed, the differences observed with non-functional methods can be attributed to the functional treatment of the problem itself.
 
 The contributions of the paper are the following. First, we formalize the forecasting problem and position it with respect to the literature on the reconstruction of partially observed functional data and on functional time series. Second, we detail a penalized function-on-function regression with intercept, derive its closed-form estimator, and bound its predictive risk. Third, we compare this approach, on synthetic data and on recordings of `{python} n_sessions` cycling sessions, with naive benchmarks, with the functional method of @goldberg2014, and with non-functional machine learning methods, without and with covariates and for three forecast horizons. The Python code reproducing all experiments, tables and figures is publicly available in the repository of this article, and all the tables and figures of this document are produced by its code (@sec-reproduce).
 
@@ -134,7 +140,7 @@ where $\alpha$ is a functional intercept defined on $[T,T+H]$, each $\beta_\ell$
 
 ## Basis expansion of the predictors
 
-Since the predictors are only observed at discrete times, their smooth functional form is first estimated. A common way to do this is to assume that the curves belong to a finite dimensional space spanned by a basis of functions. Each predictor $\ell=0,\ldots,p$ is expanded in a cubic B-spline basis $\theta_{\ell,1},\dots,\theta_{\ell,h_\ell}$ on $[0,T]$:
+Since the predictors are only observed at discrete times, their smooth functional form is first estimated. A common way to do this is to assume that the curves belong to a finite dimensional space spanned by a basis of functions. Each predictor $\ell$ is expanded in a basis $\theta_{\ell,1},\dots,\theta_{\ell,h_\ell}$ on $[0,T]$, here a cubic B-spline basis:
 $$
 Z_{i,\ell}(s)=\sum_{j=1}^{h_\ell}c_{i,\ell,j}\,\theta_{\ell,j}(s).
 $$ {#eq-predictors}
@@ -147,7 +153,7 @@ $$
 \alpha(t)=\sum_{k=1}^{K}a_k\,\psi_k(t),\qquad
 \beta_\ell(s,t)=\sum_{k=1}^{K}\sum_{r=1}^{q}\gamma_{\ell,r,k}\,B_r(s)\,\psi_k(t),
 $$ {#eq-expansions}
-where the scalars $a_k$ and $\gamma_{\ell,r,k}$ are the parameters to be estimated. The sizes $K$ and $q$ control the smoothness of the functional parameters in future and past time, respectively.
+where the scalars $a_k$ and $\gamma_{\ell,r,k}$ are the parameters to be estimated. The sizes $K$ and $q$ control the smoothness of the functional parameters in future and past time, respectively. Cubic B-splines are used throughout this work, since they adapt to curves of general form [@ramsay2005]. Any other basis could be used instead, for instance a Fourier basis for periodic curves or wavelets: only the matrices of inner products between the basis functions defined below change. The proof of the bound of @sec-theory however uses the fact that B-splines are non-negative and sum to one.
 
 Let $\mathbf{J}_\ell$ be the $h_\ell\times q$ matrix of the inner products between the two bases on $[0,T]$, $[\mathbf{J}_\ell]_{j,r}=\int_0^T\theta_{\ell,j}(s)B_r(s)\,ds$. Plugging ([-@eq-predictors]) and ([-@eq-expansions]) into the integral of ([-@eq-model]) and exchanging the finite sums with the integral leads to
 $$
@@ -163,7 +169,7 @@ Adding the intercept and summing over $\ell$, the forecast becomes
 $$
 X_i(t)=\sum_{k=1}^{K}\left(a_k+\sum_{\ell=0}^{p}\sum_{r=1}^{q}u_{i,\ell,r}\,\gamma_{\ell,r,k}\right)\psi_k(t) + \varepsilon_i(t).
 $$ {#eq-forecast-sum}
-The forecast is thus a linear combination of the functions $\psi_k$, whose $k$th coefficient is a linear function of the scalars $u_{i,\ell,r}$, which summarize the past of trajectory $i$. Let $Q=1+(p+1)q$, and define for trajectory $i$ and for each $k$ the vectors of $\mathbb{R}^Q$
+The forecast is thus a linear combination of the functions $\psi_k$, whose $k$th coefficient is a linear function of the scalars $u_{i,\ell,r}$, which summarize the past of trajectory $i$. Equivalently, the $k$th coefficient is given by a scalar-on-function regression [@reiss2017] on the predictors $Z_{i,0},\dots,Z_{i,p}$, with coefficient functions $\sum_{r}\gamma_{\ell,r,k}B_r$. Let $Q=1+(p+1)q$, and define for trajectory $i$ and for each $k$ the vectors of $\mathbb{R}^Q$
 $$
 \begin{aligned}
 \mathbf{u}_i&=\big(1,\ u_{i,0,1},\dots,u_{i,0,q},\ \dots,\ u_{i,p,1},\dots,u_{i,p,q}\big)^{\top},\\
@@ -258,14 +264,15 @@ $$ {#eq-estimator}
 
 Given a new trajectory observed on $[0,T]$, its vector $\mathbf{u}$ is
 obtained by ([-@eq-predictors]) and ([-@eq-features]), and its
-forecast is 
-$$
-\hat{X}(t) = \sum_{k=1}^{K}(\mathbf{u}^{\top}
-\hat{\mathbf{b}}_k)\,\psi_k(t)
-$$
-for $t\in[T,T+H]$, which is a smooth
-function. The hyperparameters of the method are the basis sizes $K$, $q$
-and $h_0,\dots,h_p$, and the penalty weight $\lambda$.This method will be referred to as FunCast (functional forecasting) in the following. Mathematically, it is a
+forecast is $\hat{X}(t) = \sum_{k=1}^{K}(\mathbf{u}^{\top}
+\hat{\mathbf{b}}_k)\,\psi_k(t)$ for $t\in[T,T+H]$, which is a smooth
+function.
+
+The hyperparameters of the method are the basis sizes $K$, $q$
+and $h_0,\dots,h_p$, and the penalty weight $\lambda$.
+
+This method will be
+referred to as FunCast (functional forecasting) in the following. Mathematically, it is a
 function-on-function regression, but this term usually refers to a response
 and predictors defined on the same interval, whereas here the predictors are
 defined on $[0,T]$ and the response on $[T,T+H]$.
@@ -309,7 +316,11 @@ $KQ=K(1+(p+1)q)$ of parameters. As in ridge regression, $\lambda$
 balances the two: the bias vanishes as $\lambda$ tends to zero, while the
 variance decreases as $\lambda$ increases. By @cor-rate, for a fixed
 $\lambda$, the variance dominates and the predictive risk decreases
-inversely to the number $nm_2$ of observed future values. Finally, neither the number $m_1$ of past observations nor the basis sizes $h_\ell$ of the predictors appear in the bound. They nevertheless matter in practice, since $m_1\ge h_\ell$ is required for the reconstruction of the predictors to be well defined.
+inversely to the number $nm_2$ of observed future values.
+
+In particular, the risk decreases as the number $m_2$ of points at which the future of each curve is observed increases. Since the number $KQ$ of parameters does not depend on $m_2$, a finer grid brings more observations of the same parameters, the errors being uncorrelated by [Assumption 1](#ass-model): the more points the function to forecast has, the easier the estimation. This is a consequence of the functional approach. A non-functional method that forecasts each of the $m_2$ future values with its own coefficients, such as the ridge regression of @sec-setup, has the opposite behavior: its number of parameters, $(p+1)m_1m_2+m_2$, grows with $m_2$, so that a finer grid makes the estimation harder.
+
+Finally, neither the number $m_1$ of past observations nor the basis sizes $h_\ell$ of the predictors appear in the bound. They nevertheless matter in practice, since $m_1\ge h_\ell$ is required for the reconstruction of the predictors to be well defined.
 
 
 
@@ -371,9 +382,9 @@ fof3, ridge3 = fof_params(p_with), ridge_params(p_with)
 ORDER = ["Persistence", "Mean curve", "Goldberg", "Ridge", "XGBoost", "MLP", "FoF"]
 SC_TITLE = {"without": "Without covariates", "with": "With covariates"}
 n_curves, n_past_shown = 4, 30  # forecast examples: number of trajectories, past shown
-shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost"]
+shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost", "MLP"]
 labels = {"Goldberg": "BLUP", "FoF": "FunCast"}  # displayed names
-colors = {"Goldberg": "C0", "Ridge": "C2", "XGBoost": "C1"}
+colors = {"Goldberg": "C0", "Ridge": "C2", "XGBoost": "C1", "MLP": "C4"}
 
 
 def duration_text(seconds):
@@ -394,9 +405,9 @@ FunCast is compared with competing methods on synthetic data (@sec-simulation) a
 - *Persistence* repeats the last observed value of the target over the horizon.
 - *Mean curve* forecasts the mean future curve of the training sample, whatever the trajectory.
 - *BLUP* is the best linear unbiased predictor of @goldberg2014, in its ridge form. The complete training curves of the target are smoothed by regression splines, their mean and principal components are estimated by functional principal component analysis, and the continuation of a new curve is predicted from its observed part. This method does not use the covariates, so that its forecasts are identical in both scenarios.
-- *Ridge*, *XGBoost* and *MLP* are non-functional methods applied to the discretized curves: the past of all the predictors is concatenated into a vector of $(p+1)m_1$ values, and the $m_2$ future values are predicted jointly. Ridge is the multi-output ridge regression, with a common penalty weight $\rho$ on all its coefficients. XGBoost is the gradient boosting of regression trees, with one sequence of trees per future time. MLP is a multilayer perceptron with $m_2$ outputs.
+- *Ridge*, *XGBoost* and *MLP* are non-functional methods applied to the discretized curves: the past of all the predictors is concatenated into a vector of $(p+1)m_1$ values, and the $m_2$ future values are predicted jointly. Ridge is the multi-output ridge regression, with a common penalty weight $\rho$ on all its coefficients. XGBoost is the gradient boosting of regression trees, with one sequence of trees per future time. MLP is a multilayer perceptron with $m_2$ outputs. Ridge and MLP are those of scikit-learn [@pedregosa2011] and XGBoost that of @chen2016; their settings that are not tuned keep their default values, except the maximum number of iterations of MLP, set to 500.
 
-**Protocol.** The trajectories are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`). Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. The grids of the competing methods contain at most `{python} competitor_max` configurations and are therefore evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FunCast are drawn. For FunCast, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to the original scale. The predictive performance is measured by the root mean squared error and the mean absolute error over the test trajectories $\mathcal{I}$ and the future grid,
+**Protocol.** The trajectories are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`). Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search [@bergstra2012]: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. This budget of `{python} n_trials` configurations keeps the running time of the whole benchmark reasonable and is the same for all the methods, so that none is favored: the grids of the competing methods, of at most `{python} competitor_max` configurations, are evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FunCast are drawn. For FunCast, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to the original scale. The predictive performance is measured by the root mean squared error and the mean absolute error over the test trajectories $\mathcal{I}$ and the future grid,
 $$
 \mathrm{RMSE}=\left(\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big(X_i(t_j)-\widehat X_i(t_j)\big)^2\right)^{1/2},
 $$
@@ -489,13 +500,39 @@ where the $\zeta_i(t)$ are independent standard Gaussian variables, and the func
 $$
 \eta_0(u)=\big(\log(10-2\pi u)\big)^{`{python} ETA0_EXPONENT`},\qquad \eta_\ell(u)=\kappa_\ell\,\sin\!\Big(\frac{4\pi u}{\omega_\ell}\Big),\quad \ell=1,2,3,
 $$
-with `{python} math(f'(\\kappa_1,\\kappa_2,\\kappa_3)=({eta_const[0][0]},{eta_const[1][0]},{eta_const[2][0]})')` and `{python} math(f'(\\omega_1,\\omega_2,\\omega_3)=({eta_const[0][1]},{eta_const[1][1]},{eta_const[2][1]})')`. The covariates are observed with an additional Gaussian white noise of standard deviation `{python} math(f'\\nu_Z={SYNTHETIC["noise_covariates"]}')`, and the noise level of the target is `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')`. A sample of `{python} math(f'n={syn_n}')` trajectories is generated once, and the curves are cut to $[0,T+H]$ for each horizon.
+with `{python} math(f'(\\kappa_1,\\kappa_2,\\kappa_3)=({eta_const[0][0]},{eta_const[1][0]},{eta_const[2][0]})')` and `{python} math(f'(\\omega_1,\\omega_2,\\omega_3)=({eta_const[0][1]},{eta_const[1][1]},{eta_const[2][1]})')`. The covariates are observed with an additional Gaussian white noise of standard deviation `{python} math(f'\\nu_Z={SYNTHETIC["noise_covariates"]}')`, and the noise level of the target is `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')`. A sample of `{python} math(f'n={syn_n}')` trajectories is generated once, and the curves are cut to $[0,T+H]$ for each horizon. @fig-synthetic-data displays the target and the covariates of 20 trajectories.
+
+::: {#fig-synthetic-data}
+
+```{python}
+#| label: synthetic-data-plot
+from src.data import simulate_synthetic
+
+syn_curves = simulate_synthetic(syn_n, syn_duration, SYNTHETIC["seed"],
+                                SYNTHETIC["noise_target"], SYNTHETIC["noise_covariates"])
+syn_names = ["$X$", "$Z_1$", "$Z_2$", "$Z_3$"]
+t_syn = np.arange(syn_duration)
+
+fig, axes = plt.subplots(2, 2, figsize=(7, 3.8), sharex=True)
+for j, ax in enumerate(axes.flat):
+    ax.plot(t_syn, syn_curves[:20, j].T, color="0.8", linewidth=0.5)
+    ax.plot(t_syn, syn_curves[0, j], color="C0", linewidth=0.8)
+    ax.axvline(T, color="0.6", linestyle="--", linewidth=0.8)
+    ax.set_ylabel(syn_names[j])
+for ax in axes[-1]:
+    ax.set_xlabel("Time")
+fig.tight_layout()
+plt.show()
+```
+
+Synthetic data: target $X$ and covariates $Z_1$, $Z_2$, $Z_3$ of 20 trajectories (grey), one of which is highlighted (blue). The dashed line marks the forecast origin `{python} math(f'T={T}')`.
+:::
 
 
 
 ## Results {#sec-synthetic-results}
 
-The protocol of @sec-setup is applied with `{python} syn_n_splits` random splits of the `{python} syn_n` trajectories into `{python} syn_n_train`, `{python} syn_n_val` and `{python} syn_n_test` trajectories. In the scenario with covariates, the predictors are the past of $X$, $Z_1$, $Z_2$ and $Z_3$ (`{python} math('p=3')`). These experiments take `{python} syn_total_text` and are run with the command `python -m src.run_experiments --dataset synthetic`.
+The protocol of @sec-setup is applied with `{python} syn_n_splits` random splits of the `{python} syn_n` trajectories into `{python} syn_n_train` training, `{python} syn_n_val` validation and `{python} syn_n_test` test trajectories. In the scenario with covariates, the predictors are the past of $X$, $Z_1$, $Z_2$ and $Z_3$ (`{python} math('p=3')`). These experiments take `{python} syn_total_text` on a laptop with an AMD Ryzen 5 PRO 7530U processor and 32 GB of RAM, and are run with the command `python -m src.run_experiments --dataset synthetic`.
 
 ::: {#tbl-synthetic}
 
@@ -534,9 +571,9 @@ Persistence provides by far the largest errors, followed by the mean curve, whic
 
 **Without covariates.** The RMSE of BLUP, Ridge and XGBoost exceeds that of FunCast by `{python} syn_diffs("Goldberg", "FoF", "without", "without")`, by `{python} syn_diffs("Ridge", "FoF", "without", "without")` and by `{python} syn_diffs("XGBoost", "FoF", "without", "without")` for $H=30$, $60$ and $120$, respectively: the difference with these methods decreases with the horizon. MLP is the second best method for $H=30$, but its RMSE increases faster with the horizon than that of the other methods, and for $H=120$ it is outperformed by Ridge, XGBoost and BLUP. Ridge, which is linear in the past of the target as FunCast but without smoothness constraint on the coefficients, is the second best method for $H=60$ and $H=120$.
 
-**With covariates.** The past of the covariates decreases the RMSE of all the methods that use it, for all the horizons and in each of the `{python} syn_n_splits` splits: by `{python} syn_diffs("FoF", "FoF", "without", "with")` for FunCast, `{python} syn_diffs("Ridge", "Ridge", "without", "with")` for Ridge, `{python} syn_diffs("MLP", "MLP", "without", "with")` for MLP and `{python} syn_diffs("XGBoost", "XGBoost", "without", "with")` for XGBoost, for $H=30$, $60$ and $120$, respectively. For FunCast, this corresponds to a relative decrease of `{python} pct_range(syn_cov_fof)`%. Although the target only depends on the covariates at the same time, the covariates are smooth functions of time with random coefficients, so that their past is informative about their future, and therefore about the future of the target. This contrasts with the cycling data (@sec-results), where the gain brought by the covariates is moderate. In this scenario, Ridge is the second best method for all the horizons, with a RMSE larger than that of FunCast by `{python} syn_diffs("Ridge", "FoF", "with", "with")`. For $H=30$, the RMSE of FunCast, `{python} f"{syn_mean('FoF', 30, 'with'):.2f}"`, is close to the standard deviation `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')` of the noise of the target, below which the RMSE of a forecast cannot be expected to fall.
+**With covariates.** The past of the covariates decreases the RMSE of all the methods that use it, for all the horizons and in each of the `{python} syn_n_splits` splits: by `{python} syn_diffs("FoF", "FoF", "without", "with")` for FunCast, `{python} syn_diffs("Ridge", "Ridge", "without", "with")` for Ridge, `{python} syn_diffs("MLP", "MLP", "without", "with")` for MLP and `{python} syn_diffs("XGBoost", "XGBoost", "without", "with")` for XGBoost, for $H=30$, $60$ and $120$, respectively. For FunCast, this corresponds to a relative decrease of `{python} pct_range(syn_cov_fof)`%. Although the target only depends on the covariates at the same time, the covariates are smooth functions of time with random coefficients, so that their past is informative about their future, and therefore about the future of the target. In this scenario, Ridge is the second best method for all the horizons, with a RMSE larger than that of FunCast by `{python} syn_diffs("Ridge", "FoF", "with", "with")`. For $H=30$, the RMSE of FunCast, `{python} f"{syn_mean('FoF', 30, 'with'):.2f}"`, is close to the standard deviation `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')` of the noise of the target, below which the RMSE of a forecast cannot be expected to fall.
 
-@fig-synthetic-examples displays the forecasts of four test trajectories. FunCast provides smooth forecasts that follow the oscillations of the target, whereas the forecasts of Ridge and XGBoost are irregular, as each future time is forecast separately. BLUP, which only uses the past of the target, can miss the level of the future trajectory (bottom right).
+@fig-synthetic-examples displays the forecasts of four test trajectories. FunCast provides smooth forecasts that follow the oscillations of the target, whereas the forecasts of Ridge, XGBoost and MLP are irregular, as their forecasts at successive future times are not constrained to be smooth. BLUP, which only uses the past of the target, can miss the level of the future trajectory (bottom right).
 
 ::: {#fig-synthetic-examples}
 
@@ -696,7 +733,7 @@ Test RMSE and MAE (in watts) on the cycling data, for `{python} math(f'T={T}')` 
 
 **With covariates.** Adding the past of the slope, of the heart rate and of the speed decreases the RMSE of FunCast by `{python} fmt_list([w(d) for d in dec_fof])` watts for $H=30$, $60$ and $120$, respectively, and that of Ridge by `{python} fmt_list([w(d) for d in dec_ridge])` watts. For $H=60$, the decrease is observed in `{python} dec60_fof` splits out of `{python} n_splits` for FunCast and in `{python} dec60_ridge` for Ridge. By contrast, the RMSE of XGBoost and MLP increases for at least two of the three horizons. These results are consistent with the number of parameters involved: with `{python} math(f'p={p_with}')` covariates, the input dimension of the non-functional methods is multiplied by `{python} p_with + 1`, and Ridge involves up to `{python} fmt_int(ridge3[1])` parameters, whereas the coefficient functions of FunCast remain of low dimension, with `{python} math(f'K(1+{p_with + 1}q)')`, i.e. `{python} fmt_int(fof3[0])` to `{python} fmt_int(fof3[1])` parameters. In this scenario, FunCast provides the lowest RMSE for $H=30$ and $H=60$ and the same RMSE as BLUP for $H=120$, BLUP providing the lowest MAE for $H=30$ and $H=120$. For $H=60$, the RMSE of FunCast is lower than that of BLUP, Ridge and XGBoost in `{python} fmt_list(fof60_vs)` splits out of `{python} n_splits`, respectively. The gain brought by the covariates nevertheless remains moderate, which indicates that at these horizons their past carries little information about the future of the power beyond the past of the power itself.
 
-@fig-examples displays the forecasts of three test sessions. FunCast and BLUP provide smooth forecasts by construction, whereas Ridge and XGBoost forecast each future time separately.
+@fig-examples displays the forecasts of four test sessions. FunCast and BLUP provide smooth forecasts by construction, whereas the forecasts of Ridge, XGBoost and MLP at successive future times are not constrained to be smooth.
 
 ```{python}
 #| label: examples-settings
@@ -748,7 +785,7 @@ total_text = duration_text(sum(s["duration_s"] for s in settings.values()))
 reduced_H, reduced_trials = 60, 10
 ```
 
-The experiments of this section are run outside this document, since they take `{python} total_text` in total: the code is in the `src` folder of the repository of this article, together with the cycling data, and the command `python -m src.run_experiments` writes the results of each horizon and scenario to `src/results/`, from which all the tables and figures of this section are produced. The experiments were run with Python `{python} machine["python"]` and `{python} versions`.
+The experiments of this section are run outside this document, since they take `{python} total_text` in total: the code is in the `src` folder of the repository of this article, together with the cycling data, and the command `python -m src.run_experiments` writes the results of each horizon and scenario to `src/results/`, from which all the tables and figures of this section are produced. The experiments were run on a laptop with an AMD Ryzen 5 PRO 7530U processor and 32 GB of RAM, with Python `{python} machine["python"]` and `{python} versions`.
 
 To illustrate the procedure, the code below runs it within this document on a reduced setting: one split, `{python} math(f'H={reduced_H}')` seconds, the scenario without covariates, the fastest methods and at most `{python} reduced_trials` configurations per method.
 
@@ -784,7 +821,7 @@ penalty, solves this problem in closed form, and that its predictive risk
 decreases inversely to the number of observed future values, with a
 variance term proportional to the number of parameters. On synthetic data, this functional regression provides the
 most accurate forecasts for all the horizons, and the past of the
-covariates decreases its root mean squared error by `{python} pct_range(syn_cov_fof)`%. On the cycling
+covariates substantially improves them. On the cycling
 data, this functional regression is comparable to or more accurate than a
 functional reconstruction method and non-functional methods applied to
 the discretized curves, with small but consistent gains over the ridge

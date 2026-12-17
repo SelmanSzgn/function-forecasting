@@ -44,6 +44,5 @@ synthetic data, FunCast provides the most accurate forecasts at all the
 horizons considered and benefits substantially from the past of the
 covariates. Finally, experiments on cycling data show that FunCast is
 comparable to or more accurate than a functional reconstruction method
-and non-functional methods applied to the discretized curves, and that
-the covariates only slightly improve its forecasts. Python code
-reproducing all experiments is publicly available.
+and non-functional methods applied to the discretized curves. Python
+code reproducing all experiments is publicly available.
