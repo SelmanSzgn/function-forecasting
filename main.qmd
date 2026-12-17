@@ -134,7 +134,7 @@ where $\alpha$ is a functional intercept defined on $[T,T+H]$, each $\beta_\ell$
 
 ## Basis expansion of the predictors
 
-Since the predictors are only observed at discrete times, their smooth functional form is first estimated. A common way to do this is to assume that the curves belong to a finite dimensional space spanned by a basis of functions. Each predictor $\ell$ is expanded in a cubic B-spline basis $\theta_{\ell,1},\dots,\theta_{\ell,h_\ell}$ on $[0,T]$:
+Since the predictors are only observed at discrete times, their smooth functional form is first estimated. A common way to do this is to assume that the curves belong to a finite dimensional space spanned by a basis of functions. Each predictor $\ell=0,\ldots,p$ is expanded in a cubic B-spline basis $\theta_{\ell,1},\dots,\theta_{\ell,h_\ell}$ on $[0,T]$:
 $$
 Z_{i,\ell}(s)=\sum_{j=1}^{h_\ell}c_{i,\ell,j}\,\theta_{\ell,j}(s).
 $$ {#eq-predictors}
