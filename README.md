@@ -1,4 +1,4 @@
-# Forecasting functional data using covariates with application to sensor data
+# FunCast: forecasting functional data using covariates with application to sensor data
 Selman Sezgin, Julien Jacques, Kahina Mokrani, Sylvain Allio
 2026-12-01
 
@@ -19,7 +19,7 @@ License](https://i.creativecommons.org/l/by/4.0/80x15.png)](http://creativecommo
 ### Authors’ affiliations
 
 - Selman Sezgin (Université Lumière Lyon 2)
-- [Julien Jacques](https://eric.univ-lyon2.fr/jjacques/) (Université Lumière Lyon 2)
+- [Julien Jacques](https://eric.univ-lyon2.fr/jjacques/) (Université Lumière Lyon 2, Université Lyon 1)
 - Kahina Mokrani (Orange)
 - Sylvain Allio (Orange)
 

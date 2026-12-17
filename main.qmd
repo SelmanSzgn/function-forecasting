@@ -265,8 +265,7 @@ $$
 $$
 for $t\in[T,T+H]$, which is a smooth
 function. The hyperparameters of the method are the basis sizes $K$, $q$
-and $h_0,\dots,h_p$, and the penalty weight $\lambda$. This method will be
-referred to as FunCast (functional forecasting) in the following. Mathematically, it is a
+and $h_0,\dots,h_p$, and the penalty weight $\lambda$.This method will be referred to as FunCast (functional forecasting) in the following. Mathematically, it is a
 function-on-function regression, but this term usually refers to a response
 and predictors defined on the same interval, whereas here the predictors are
 defined on $[0,T]$ and the response on $[T,T+H]$.

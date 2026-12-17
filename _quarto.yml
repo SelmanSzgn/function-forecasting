@@ -4,7 +4,7 @@ project:
     - main.qmd
     - README.qmd
 
-title: "Forecasting functional data using covariates with application to sensor data"
+title: "FunCast: forecasting functional data using covariates with application to sensor data"
 author:
   - name: Selman Sezgin
     corresponding: true
@@ -19,7 +19,7 @@ author:
     url: https://eric.univ-lyon2.fr/jjacques/
     orcid: 0000-0003-4808-2781
     affiliations:
-      - name: Université Lumière Lyon 2
+      - name: Université Lumière Lyon 2, Université Lyon 1
         department: ERIC
         url: https://eric.univ-lyon2.fr/weberic/
   - name: Kahina Mokrani
