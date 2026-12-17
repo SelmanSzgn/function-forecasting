@@ -112,9 +112,9 @@ independent trajectories, has not been addressed.
 
 In this paper, we show that this problem fits in the framework of linear function-on-function regression [@ramsay2005]. The future of the target is the functional response, and the predictors are the past of the target and the past of the covariates. We include a functional intercept, expand the intercept and the functional parameters in B-spline bases, and add a ridge penalty on the $L^2$ norm of each functional parameter. The resulting estimator is obtained in closed form. The model is deliberately standard, and since no methodological refinement is performed, the differences observed with non-functional methods can be attributed to the functional treatment of the problem itself.
 
-The contributions of the paper are the following. First, we formalize the forecasting problem and position it with respect to the literature on the reconstruction of partially observed functional data and on functional time series. Second, we detail a penalized function-on-function regression with intercept, derive its closed-form estimator, and bound its predictive risk. Third, we compare this approach on recordings of `{python} n_sessions` cycling sessions with naive benchmarks, with the functional method of @goldberg2014, and with non-functional machine learning methods, without and with covariates and for three forecast horizons. The Python code reproducing all experiments, tables and figures is publicly available in the repository of this article, and all the tables and figures of this document are produced by its code (@sec-reproduce).
+The contributions of the paper are the following. First, we formalize the forecasting problem and position it with respect to the literature on the reconstruction of partially observed functional data and on functional time series. Second, we detail a penalized function-on-function regression with intercept, derive its closed-form estimator, and bound its predictive risk. Third, we compare this approach, on synthetic data and on recordings of `{python} n_sessions` cycling sessions, with naive benchmarks, with the functional method of @goldberg2014, and with non-functional machine learning methods, without and with covariates and for three forecast horizons. The Python code reproducing all experiments, tables and figures is publicly available in the repository of this article, and all the tables and figures of this document are produced by its code (@sec-reproduce).
 
-The paper is organized as follows. @sec-problem states the problem. @sec-method presents the model and its estimation. @sec-setup describes the experimental setup, @sec-simulation presents a simulation study on synthetic data and @sec-application the application to cycling data. @sec-conclusion concludes the paper. The proofs are given in [Appendix A](#sec-proofs) and the hyperparameter grids of all methods in [Appendix B](#sec-grids).
+The paper is organized as follows. @sec-problem states the problem. @sec-method presents the model and its estimation. @sec-setup describes the experimental setup, @sec-simulation presents the results on synthetic data and @sec-application the application to cycling data. @sec-conclusion concludes the paper. The proofs are given in [Appendix A](#sec-proofs) and the hyperparameter grids of all methods in [Appendix B](#sec-grids).
 
 # Problem statement {#sec-problem}
 
@@ -258,11 +258,18 @@ $$ {#eq-estimator}
 
 Given a new trajectory observed on $[0,T]$, its vector $\mathbf{u}$ is
 obtained by ([-@eq-predictors]) and ([-@eq-features]), and its
-forecast is $\hat{X}(t) = \sum_{k=1}^{K}(\mathbf{u}^{\top}
-\hat{\mathbf{b}}_k)\,\psi_k(t)$ for $t\in(T,T+H]$, which is a smooth
+forecast is 
+$$
+\hat{X}(t) = \sum_{k=1}^{K}(\mathbf{u}^{\top}
+\hat{\mathbf{b}}_k)\,\psi_k(t)
+$$
+for $t\in[T,T+H]$, which is a smooth
 function. The hyperparameters of the method are the basis sizes $K$, $q$
 and $h_0,\dots,h_p$, and the penalty weight $\lambda$. This method will be
-referred to as FoF in the following.
+referred to as FunCast (functional forecasting) in the following. Mathematically, it is a
+function-on-function regression, but this term usually refers to a response
+and predictors defined on the same interval, whereas here the predictors are
+defined on $[0,T]$ and the response on $[T,T+H]$.
 
 ## Bound on the predictive risk {#sec-theory}
 
@@ -366,7 +373,7 @@ ORDER = ["Persistence", "Mean curve", "Goldberg", "Ridge", "XGBoost", "MLP", "Fo
 SC_TITLE = {"without": "Without covariates", "with": "With covariates"}
 n_curves, n_past_shown = 4, 30  # forecast examples: number of trajectories, past shown
 shown_models = ["FoF", "Goldberg", "Ridge", "XGBoost"]
-labels = {"Goldberg": "BLUP"}
+labels = {"Goldberg": "BLUP", "FoF": "FunCast"}  # displayed names
 colors = {"Goldberg": "C0", "Ridge": "C2", "XGBoost": "C1"}
 
 
@@ -379,18 +386,18 @@ def duration_text(seconds):
 ```
 
 
-FoF is compared with competing methods on synthetic data (@sec-simulation) and on cycling data (@sec-application), with the same protocol.
+FunCast is compared with competing methods on synthetic data (@sec-simulation) and on cycling data (@sec-application), with the same protocol.
 
 **Scenarios.** The past length is fixed to `{python} math(f'T={T}')`, and three forecast horizons are considered, `{python} math('H\\in\\{' + ','.join(map(str, HORIZONS)) + '\\}')`, from short to long term; for the cycling data, the time unit is the second. Two scenarios are compared. In the scenario *without covariates*, the past of the target is the only predictor ($p=0$). In the scenario *with covariates*, the past of the $p$ covariates are added. The comparison of both scenarios quantifies the information brought by the past of the covariates.
 
-**Competing methods.** FoF is compared with the following methods, which all forecast the whole future grid at once.
+**Competing methods.** FunCast is compared with the following methods, which all forecast the whole future grid at once.
 
 - *Persistence* repeats the last observed value of the target over the horizon.
 - *Mean curve* forecasts the mean future curve of the training sample, whatever the trajectory.
 - *BLUP* is the best linear unbiased predictor of @goldberg2014, in its ridge form. The complete training curves of the target are smoothed by regression splines, their mean and principal components are estimated by functional principal component analysis, and the continuation of a new curve is predicted from its observed part. This method does not use the covariates, so that its forecasts are identical in both scenarios.
 - *Ridge*, *XGBoost* and *MLP* are non-functional methods applied to the discretized curves: the past of all the predictors is concatenated into a vector of $(p+1)m_1$ values, and the $m_2$ future values are predicted jointly. Ridge is the multi-output ridge regression, with a common penalty weight $\rho$ on all its coefficients. XGBoost is the gradient boosting of regression trees, with one sequence of trees per future time. MLP is a multilayer perceptron with $m_2$ outputs.
 
-**Protocol.** The trajectories are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`). Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. The grids of the competing methods contain at most `{python} competitor_max` configurations and are therefore evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FoF are drawn. For FoF, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to the original scale. The predictive performance is measured by the root mean squared error and the mean absolute error over the test trajectories $\mathcal{I}$ and the future grid,
+**Protocol.** The trajectories are randomly split into a training set (`{python} f"{fractions[0]:.0%}"`), a validation set (`{python} f"{fractions[1]:.0%}"`) and a test set (`{python} f"{fractions[2]:.0%}"`). Each variable is standardized with the mean and the standard deviation of the training set; for the target, these statistics are computed jointly on its past and its future, so that both remain on the same scale. The hyperparameters are selected by random search: for each method and each split, at most `{python} n_trials` configurations are drawn without replacement from its grid ([Appendix B](#sec-grids)), each one is fitted on the training set, and the configuration with the lowest root mean squared error on the validation set is retained. The grids of the competing methods contain at most `{python} competitor_max` configurations and are therefore evaluated entirely, whereas `{python} min(n_trials, grid_size["FoF"])` of the `{python} grid_size["FoF"]` configurations of FunCast are drawn. For FunCast, the same basis size $h_0=\dots=h_p=h$ is used for all the predictors. The retained model forecasts the test set, and the forecasts are transformed back to the original scale. The predictive performance is measured by the root mean squared error and the mean absolute error over the test trajectories $\mathcal{I}$ and the future grid,
 $$
 \mathrm{RMSE}=\left(\frac{1}{|\mathcal{I}|\,m_2}\sum_{i\in\mathcal{I}}\sum_{j=1}^{m_2}\big(X_i(t_j)-\widehat X_i(t_j)\big)^2\right)^{1/2},
 $$
@@ -512,7 +519,7 @@ html += ["</tr></thead><tbody>"]
 for sc in syn_scenarios:
     html += [f'<tr><td colspan="{n_cols}"><em>{SC_TITLE[sc]}</em></td></tr>']
     for model in ORDER:
-        html += [f"<tr><td>{'BLUP' if model == 'Goldberg' else model}</td>"]
+        html += [f"<tr><td>{labels.get(model, model)}</td>"]
         html += [syn_cell(model, H, sc, metric) for H in HORIZONS for metric in ("rmse", "mae")]
         html += ["</tr>"]
 html += ["</tbody></table>"]
@@ -524,13 +531,13 @@ Test RMSE and MAE on the synthetic data, for `{python} math(f'T={T}')`. Mean (st
 
 @tbl-synthetic reports the test errors of all the methods on the synthetic data.
 
-Persistence provides by far the largest errors, followed by the mean curve, which ignores the past of the trajectory. All the other methods improve substantially on these two baselines: the best method reduces the RMSE of the mean curve by `{python} pct_range(syn_gains["without"])`% without covariates and by `{python} pct_range(syn_gains["with"])`% with covariates, the gain decreasing with the horizon. FoF provides the lowest RMSE and MAE for all the horizons in both scenarios, and its RMSE is lower than that of each other method in each of the `{python} syn_n_splits` splits.
+Persistence provides by far the largest errors, followed by the mean curve, which ignores the past of the trajectory. All the other methods improve substantially on these two baselines: the best method reduces the RMSE of the mean curve by `{python} pct_range(syn_gains["without"])`% without covariates and by `{python} pct_range(syn_gains["with"])`% with covariates, the gain decreasing with the horizon. FunCast provides the lowest RMSE and MAE for all the horizons in both scenarios, and its RMSE is lower than that of each other method in each of the `{python} syn_n_splits` splits.
 
-**Without covariates.** The RMSE of BLUP, Ridge and XGBoost exceeds that of FoF by `{python} syn_diffs("Goldberg", "FoF", "without", "without")`, by `{python} syn_diffs("Ridge", "FoF", "without", "without")` and by `{python} syn_diffs("XGBoost", "FoF", "without", "without")` for $H=30$, $60$ and $120$, respectively: the difference with these methods decreases with the horizon. MLP is the second best method for $H=30$, but its RMSE increases faster with the horizon than that of the other methods, and for $H=120$ it is outperformed by Ridge, XGBoost and BLUP. Ridge, which is linear in the past of the target as FoF but without smoothness constraint on the coefficients, is the second best method for $H=60$ and $H=120$.
+**Without covariates.** The RMSE of BLUP, Ridge and XGBoost exceeds that of FunCast by `{python} syn_diffs("Goldberg", "FoF", "without", "without")`, by `{python} syn_diffs("Ridge", "FoF", "without", "without")` and by `{python} syn_diffs("XGBoost", "FoF", "without", "without")` for $H=30$, $60$ and $120$, respectively: the difference with these methods decreases with the horizon. MLP is the second best method for $H=30$, but its RMSE increases faster with the horizon than that of the other methods, and for $H=120$ it is outperformed by Ridge, XGBoost and BLUP. Ridge, which is linear in the past of the target as FunCast but without smoothness constraint on the coefficients, is the second best method for $H=60$ and $H=120$.
 
-**With covariates.** The past of the covariates decreases the RMSE of all the methods that use it, for all the horizons and in each of the `{python} syn_n_splits` splits: by `{python} syn_diffs("FoF", "FoF", "without", "with")` for FoF, `{python} syn_diffs("Ridge", "Ridge", "without", "with")` for Ridge, `{python} syn_diffs("MLP", "MLP", "without", "with")` for MLP and `{python} syn_diffs("XGBoost", "XGBoost", "without", "with")` for XGBoost, for $H=30$, $60$ and $120$, respectively. For FoF, this corresponds to a relative decrease of `{python} pct_range(syn_cov_fof)`%. Although the target only depends on the covariates at the same time, the covariates are smooth functions of time with random coefficients, so that their past is informative about their future, and therefore about the future of the target. This contrasts with the cycling data (@sec-results), where the gain brought by the covariates is moderate. In this scenario, Ridge is the second best method for all the horizons, with a RMSE larger than that of FoF by `{python} syn_diffs("Ridge", "FoF", "with", "with")`. For $H=30$, the RMSE of FoF, `{python} f"{syn_mean('FoF', 30, 'with'):.2f}"`, is close to the standard deviation `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')` of the noise of the target, below which the RMSE of a forecast cannot be expected to fall.
+**With covariates.** The past of the covariates decreases the RMSE of all the methods that use it, for all the horizons and in each of the `{python} syn_n_splits` splits: by `{python} syn_diffs("FoF", "FoF", "without", "with")` for FunCast, `{python} syn_diffs("Ridge", "Ridge", "without", "with")` for Ridge, `{python} syn_diffs("MLP", "MLP", "without", "with")` for MLP and `{python} syn_diffs("XGBoost", "XGBoost", "without", "with")` for XGBoost, for $H=30$, $60$ and $120$, respectively. For FunCast, this corresponds to a relative decrease of `{python} pct_range(syn_cov_fof)`%. Although the target only depends on the covariates at the same time, the covariates are smooth functions of time with random coefficients, so that their past is informative about their future, and therefore about the future of the target. This contrasts with the cycling data (@sec-results), where the gain brought by the covariates is moderate. In this scenario, Ridge is the second best method for all the horizons, with a RMSE larger than that of FunCast by `{python} syn_diffs("Ridge", "FoF", "with", "with")`. For $H=30$, the RMSE of FunCast, `{python} f"{syn_mean('FoF', 30, 'with'):.2f}"`, is close to the standard deviation `{python} math(f'\\nu_X={SYNTHETIC["noise_target"]:g}')` of the noise of the target, below which the RMSE of a forecast cannot be expected to fall.
 
-@fig-synthetic-examples displays the forecasts of four test trajectories. FoF provides smooth forecasts that follow the oscillations of the target, whereas the forecasts of Ridge and XGBoost are irregular, as each future time is forecast separately. BLUP, which only uses the past of the target, can miss the level of the future trajectory (bottom right).
+@fig-synthetic-examples displays the forecasts of four test trajectories. FunCast provides smooth forecasts that follow the oscillations of the target, whereas the forecasts of Ridge and XGBoost are irregular, as each future time is forecast separately. BLUP, which only uses the past of the target, can miss the level of the future trajectory (bottom right).
 
 ::: {#fig-synthetic-examples}
 
@@ -674,7 +681,7 @@ html += ["</tr></thead><tbody>"]
 for sc in SCENARIOS:
     html += [f'<tr><td colspan="{n_cols}"><em>{SC_TITLE[sc]}</em></td></tr>']
     for model in ORDER:
-        html += [f"<tr><td>{'BLUP' if model == 'Goldberg' else model}</td>"] 
+        html += [f"<tr><td>{labels.get(model, model)}</td>"]
         html += [cell(model, H, sc, metric) for H in HORIZONS for metric in ("rmse", "mae")]
         html += ["</tr>"]
 html += ["</tbody></table>"]
@@ -686,11 +693,11 @@ Test RMSE and MAE (in watts) on the cycling data, for `{python} math(f'T={T}')` 
 
 @tbl-results reports the test errors of all the methods. 
 
-**Without covariates.** FoF provides the lowest RMSE for $H=30$ and $H=60$, and the lowest MAE for $H=60$. For $H=120$, BLUP provides the lowest errors, with a RMSE lower by `{python} w(gold_rmse)` watts and a MAE lower by `{python} w(gold_mae)` watts than FoF. XGBoost provides the lowest MAE for $H=30$, and a RMSE larger than that of FoF by `{python} w_range(xgb_fof)` watts depending on the horizon. The RMSE of FoF is lower than that of Ridge for all the horizons, by `{python} w_range(ridge_fof)` watts on average, and in `{python} fmt_list(fof_vs_ridge)` splits out of `{python} n_splits` for $H=30$, $60$ and $120$, respectively. FoF and Ridge are both linear in the past of the predictors and both use a ridge penalty, but FoF constrains the coefficient functions to be smooth, which strongly reduces the number of parameters: $K(1+q)$, i.e. `{python} fmt_int(fof0[0])` to `{python} fmt_int(fof0[1])` parameters for FoF on the grid of [Appendix B](#sec-grids), against $m_1m_2+m_2$, i.e. `{python} fmt_int(ridge0[0])` to `{python} fmt_int(ridge0[1])` for Ridge. 
+**Without covariates.** FunCast provides the lowest RMSE for $H=30$ and $H=60$, and the lowest MAE for $H=60$. For $H=120$, BLUP provides the lowest errors, with a RMSE lower by `{python} w(gold_rmse)` watts and a MAE lower by `{python} w(gold_mae)` watts than FunCast. XGBoost provides the lowest MAE for $H=30$, and a RMSE larger than that of FunCast by `{python} w_range(xgb_fof)` watts depending on the horizon. The RMSE of FunCast is lower than that of Ridge for all the horizons, by `{python} w_range(ridge_fof)` watts on average, and in `{python} fmt_list(fof_vs_ridge)` splits out of `{python} n_splits` for $H=30$, $60$ and $120$, respectively. FunCast and Ridge are both linear in the past of the predictors and both use a ridge penalty, but FunCast constrains the coefficient functions to be smooth, which strongly reduces the number of parameters: $K(1+q)$, i.e. `{python} fmt_int(fof0[0])` to `{python} fmt_int(fof0[1])` parameters for FunCast on the grid of [Appendix B](#sec-grids), against $m_1m_2+m_2$, i.e. `{python} fmt_int(ridge0[0])` to `{python} fmt_int(ridge0[1])` for Ridge. 
 
-**With covariates.** Adding the past of the slope, of the heart rate and of the speed decreases the RMSE of FoF by `{python} fmt_list([w(d) for d in dec_fof])` watts for $H=30$, $60$ and $120$, respectively, and that of Ridge by `{python} fmt_list([w(d) for d in dec_ridge])` watts. For $H=60$, the decrease is observed in `{python} dec60_fof` splits out of `{python} n_splits` for FoF and in `{python} dec60_ridge` for Ridge. By contrast, the RMSE of XGBoost and MLP increases for at least two of the three horizons. These results are consistent with the number of parameters involved: with `{python} math(f'p={p_with}')` covariates, the input dimension of the non-functional methods is multiplied by `{python} p_with + 1`, and Ridge involves up to `{python} fmt_int(ridge3[1])` parameters, whereas the coefficient functions of FoF remain of low dimension, with `{python} math(f'K(1+{p_with + 1}q)')`, i.e. `{python} fmt_int(fof3[0])` to `{python} fmt_int(fof3[1])` parameters. In this scenario, FoF provides the lowest RMSE for $H=30$ and $H=60$ and the same RMSE as blup for $H=120$, BLUP providing the lowest MAE for $H=30$ and $H=120$. For $H=60$, the RMSE of FoF is lower than that of BLUP, Ridge and XGBoost in `{python} fmt_list(fof60_vs)` splits out of `{python} n_splits`, respectively. The gain brought by the covariates nevertheless remains moderate, which indicates that at these horizons their past carries little information about the future of the power beyond the past of the power itself.
+**With covariates.** Adding the past of the slope, of the heart rate and of the speed decreases the RMSE of FunCast by `{python} fmt_list([w(d) for d in dec_fof])` watts for $H=30$, $60$ and $120$, respectively, and that of Ridge by `{python} fmt_list([w(d) for d in dec_ridge])` watts. For $H=60$, the decrease is observed in `{python} dec60_fof` splits out of `{python} n_splits` for FunCast and in `{python} dec60_ridge` for Ridge. By contrast, the RMSE of XGBoost and MLP increases for at least two of the three horizons. These results are consistent with the number of parameters involved: with `{python} math(f'p={p_with}')` covariates, the input dimension of the non-functional methods is multiplied by `{python} p_with + 1`, and Ridge involves up to `{python} fmt_int(ridge3[1])` parameters, whereas the coefficient functions of FunCast remain of low dimension, with `{python} math(f'K(1+{p_with + 1}q)')`, i.e. `{python} fmt_int(fof3[0])` to `{python} fmt_int(fof3[1])` parameters. In this scenario, FunCast provides the lowest RMSE for $H=30$ and $H=60$ and the same RMSE as BLUP for $H=120$, BLUP providing the lowest MAE for $H=30$ and $H=120$. For $H=60$, the RMSE of FunCast is lower than that of BLUP, Ridge and XGBoost in `{python} fmt_list(fof60_vs)` splits out of `{python} n_splits`, respectively. The gain brought by the covariates nevertheless remains moderate, which indicates that at these horizons their past carries little information about the future of the power beyond the past of the power itself.
 
-@fig-examples displays the forecasts of three test sessions. FoF and BLUP provide smooth forecasts by construction, whereas Ridge and XGBoost forecast each future time separately.
+@fig-examples displays the forecasts of three test sessions. FunCast and BLUP provide smooth forecasts by construction, whereas Ridge and XGBoost forecast each future time separately.
 
 ```{python}
 #| label: examples-settings
@@ -759,6 +766,7 @@ reduced = run(H=reduced_H, scenario="without", n_splits=1, n_trials=reduced_tria
 reduced_time = time.perf_counter() - tic
 
 table = reduced[["model", "rmse", "mae"]].copy()
+table["model"] = table["model"].replace(labels)
 table["params"] = [", ".join(f"{k} = {v:g}" for k, v in json.loads(p).items())
                    for p in reduced["params"]]
 table.columns = ["Method", "RMSE", "MAE", "Selected hyperparameters"]
@@ -775,8 +783,7 @@ over the forecast horizon. We showed that a classical linear
 function-on-function regression, with a functional intercept and a ridge
 penalty, solves this problem in closed form, and that its predictive risk
 decreases inversely to the number of observed future values, with a
-variance term proportional to the number of parameters. In a simulation
-study based on a concurrent model, this functional regression provides the
+variance term proportional to the number of parameters. On synthetic data, this functional regression provides the
 most accurate forecasts for all the horizons, and the past of the
 covariates decreases its root mean squared error by `{python} pct_range(syn_cov_fof)`%. On the cycling
 data, this functional regression is comparable to or more accurate than a
@@ -864,7 +871,7 @@ The eigenvalues of $\mathbf{S}^{-1}$ are the inverses of those of $\mathbf{S}$, 
 
 # Appendix B: Hyperparameter grids {#sec-grids .unnumbered}
 
-@tbl-grids lists the grids from which the random search draws the configurations of each method. For FoF, the same basis size $h$ is used for all the predictors. All the B-spline bases are cubic with equally spaced knots.
+@tbl-grids lists the grids from which the random search draws the configurations of each method. For FunCast, the same basis size $h$ is used for all the predictors. All the B-spline bases are cubic with equally spaced knots.
 
 ```{python}
 #| label: tbl-grids
@@ -905,10 +912,10 @@ def fmt_values(values):
 
 
 rows = []
-for name, labels in HYPER.items():
-    for i, (key, label) in enumerate(labels.items()):
+for name, hyper in HYPER.items():
+    for i, (key, label) in enumerate(hyper.items()):
         first = i == 0
-        rows.append(f"<tr><td>{name if first else ''}</td><td>{label}</td>"
+        rows.append(f"<tr><td>{labels.get(name, name) if first else ''}</td><td>{label}</td>"
                     f"<td>{fmt_values(grids[name][key])}</td>"
                     f"<td>{grid_size[name] if first else ''}</td></tr>")
 display(HTML("<table><thead><tr><th>Method</th><th>Hyperparameter</th><th>Values</th>"

@@ -36,16 +36,14 @@ addressed by a linear function-on-function regression, in which the past
 of the target is one more functional predictor. By expanding the
 predictors, the functional intercept and the coefficient functions in
 B-spline bases, and by penalizing the $L^2$ norms of the coefficient
-functions, we derive the estimator in closed form. A theoretical
-analysis bounds its predictive risk by a bias term and a variance term
-proportional to the number of parameters, and establishes that it
-decreases inversely to the number of observed future values. A
-simulation study based on a concurrent functional model illustrates the
-good performance of the method, which provides the most accurate
-forecasts at all the horizons considered and benefits substantially from
-the past of the covariates. Finally, experiments on the Cycling dataset
-show that this functional regression is comparable to or more accurate
-than a functional reconstruction method and non-functional methods
-applied to the discretized curves, and that the covariates only slightly
-improve its forecasts. Python code reproducing all experiments is
-publicly available.
+functions, we derive the estimator, called FunCast, in closed form. A
+theoretical analysis bounds its predictive risk by a bias term and a
+variance term proportional to the number of parameters, and establishes
+that it decreases inversely to the number of observed future values. On
+synthetic data, FunCast provides the most accurate forecasts at all the
+horizons considered and benefits substantially from the past of the
+covariates. Finally, experiments on cycling data show that FunCast is
+comparable to or more accurate than a functional reconstruction method
+and non-functional methods applied to the discretized curves, and that
+the covariates only slightly improve its forecasts. Python code
+reproducing all experiments is publicly available.
