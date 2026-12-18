@@ -4,6 +4,10 @@ Code of the experiments of the paper, on the cycling data and on synthetic
 data. The benchmark takes several hours, so it is run outside the document:
 `main.qmd` only reads its results.
 
+In the code, the method called FunCast in the paper is named `FoF`
+(`models/functional_regression.py`), and the method of Goldberg et al., called
+BLUP in the paper, is named `Goldberg`.
+
 ## Structure
 
 ```
@@ -60,20 +64,16 @@ is in `data.py` and its options in `SYNTHETIC` in `benchmark.py`.
 
 ## Protocol
 
-1. Cleaning: values outside physical bounds are replaced by linear
-   interpolation.
+1. Cleaning (cycling data only): values outside physical bounds are
+   replaced by linear interpolation.
 2. For each of the 10 random train / validation / test splits (70 / 15 /
-   15 %), each variable is standardized with the training statistics.
+   15 %), each variable is standardized with the training statistics (for
+   the target, computed jointly on its past and its future).
 3. For each method, at most 100 configurations of its grid are drawn
    without replacement; each one is fitted on the training set and the
    one with the lowest validation RMSE is kept.
-4. Test RMSE and MAE are computed in watts. The splits and the random
-   search are seeded, so that they are the same for all methods and
-   scenarios.
+4. Test RMSE and MAE are computed on the original scale (in watts for the
+   cycling data). The splits and the random search are seeded, so that they
+   are the same for all methods and scenarios.
 
-## Adding a method
 
-Write a class with `fit(past, future, s, t)` and `predict(past)` in
-`models/`, where `past` has shape `(n, p + 1, T)` (channel 0: past of the
-target) and `future` has shape `(n, H)`. Then add an entry to `MODELS` in
-`benchmark.py`.
